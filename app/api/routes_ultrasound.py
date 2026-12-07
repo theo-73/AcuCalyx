@@ -53,83 +53,94 @@ from acucalyx.ultrasound.reference_registry import (
     PCNLUltrasoundReferenceRegistry,
     STANDARD_DUAL_MODAL_PHANTOM_SPEC,
 )
-from app.api.case_store import get_case_dir, validate_case_id
+from acucalyx.ingestion.dicom import load_dicom_series
+from acucalyx.ingestion.nifti import load_research_nifti
+from app.api.case_store import get_case_dir, resolve_case_input_path, validate_case_id
 
 router = APIRouter(prefix="/api/cases", tags=["Ultrasound Simulation & Positioning Uncertainty"])
 
 
-def _get_candidate_trajectory(case_id: str, candidate_id: str) -> Dict[str, Any]:
-    """Helper to locate candidate trajectory from artifacts/candidates.json or case_meta.json."""
+def _load_case_meta_optional(case_id: str) -> Dict[str, Any]:
+    """Loads case_meta.json if present on disk, else returns empty dict."""
     case_dir = get_case_dir(case_id)
+    meta_path = case_dir / "case_meta.json"
+    if meta_path.is_file():
+        try:
+            with open(meta_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
+def _normalize_candidate_dict(matched: Dict[str, Any], candidate_id: str) -> Dict[str, Any]:
+    entry = matched.get("entry_point_lps") or matched.get("entry_point") or matched.get("skin_entry_lps") or [120.0, -180.0, -45.0]
+    target = matched.get("target_point_lps") or matched.get("target_point") or matched.get("target_papilla_lps") or [85.0, -120.0, -60.0]
+    calyx = matched.get("target_calyx") or matched.get("calyx_name") or "Posterior Lower Pole Calyx"
+    length = matched.get("tract_length_mm") or matched.get("length_mm") or float(np.linalg.norm(np.array(target) - np.array(entry)))
+    return {
+        "candidate_id": matched.get("candidate_id") or candidate_id,
+        "entry_point": list(entry),
+        "target_point": list(target),
+        "calyx_name": str(calyx),
+        "length_mm": float(length),
+        **matched,
+    }
+
+
+def _get_candidate_trajectory(case_id: str, candidate_id: str) -> Dict[str, Any]:
+    """
+    Locates candidate trajectory from artifacts/candidates.json or case_meta.json.
+    Raises HTTP 404 for unknown candidate_id when candidates exist or on non-demo cases.
+    """
+    case_dir = get_case_dir(case_id)
+    meta = _load_case_meta_optional(case_id)
+
     # 1. Primary source: artifacts/candidates.json
     cand_path = case_dir / "artifacts" / "candidates.json"
     if cand_path.is_file():
         try:
             with open(cand_path, "r", encoding="utf-8") as f:
                 cands = json.load(f)
-            if isinstance(cands, list):
-                matched = None
-                for cand in cands:
-                    if cand.get("candidate_id") == candidate_id or cand.get("id") == candidate_id:
-                        matched = cand
-                        break
-                if not matched and cands:
-                    matched = cands[0]
-                if matched:
-                    entry = matched.get("entry_point_lps") or matched.get("entry_point") or matched.get("skin_entry_lps") or [120.0, -180.0, -45.0]
-                    target = matched.get("target_point_lps") or matched.get("target_point") or matched.get("target_papilla_lps") or [85.0, -120.0, -60.0]
-                    calyx = matched.get("target_calyx") or matched.get("calyx_name") or "Posterior Lower Pole Calyx"
-                    length = matched.get("tract_length_mm") or matched.get("length_mm") or float(np.linalg.norm(np.array(target) - np.array(entry)))
-                    return {
-                        "candidate_id": matched.get("candidate_id") or candidate_id,
-                        "entry_point": list(entry),
-                        "target_point": list(target),
-                        "calyx_name": str(calyx),
-                        "length_mm": float(length),
-                        **matched
-                    }
-        except Exception:
-            pass
-
-    # 2. Secondary source: case_meta.json
-    meta_path = case_dir / "case_meta.json"
-    if meta_path.is_file():
-        try:
-            with open(meta_path, "r", encoding="utf-8") as f:
-                meta = json.load(f)
-            plan = meta.get("plan") or {}
-            candidates = plan.get("candidates") or []
-            matched = None
-            for cand in candidates:
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Failed to read candidates artifact: {exc}")
+        if isinstance(cands, list):
+            for cand in cands:
                 if cand.get("candidate_id") == candidate_id or cand.get("id") == candidate_id:
-                    matched = cand
-                    break
-            if not matched and candidates:
-                matched = candidates[0]
-            if matched:
-                entry = matched.get("entry_point_lps") or matched.get("entry_point") or matched.get("skin_entry_lps") or [120.0, -180.0, -45.0]
-                target = matched.get("target_point_lps") or matched.get("target_point") or matched.get("target_papilla_lps") or [85.0, -120.0, -60.0]
-                calyx = matched.get("target_calyx") or matched.get("calyx_name") or "Posterior Lower Pole Calyx"
-                length = matched.get("tract_length_mm") or matched.get("length_mm") or float(np.linalg.norm(np.array(target) - np.array(entry)))
-                return {
-                    "candidate_id": matched.get("candidate_id") or candidate_id,
-                    "entry_point": list(entry),
-                    "target_point": list(target),
-                    "calyx_name": str(calyx),
-                    "length_mm": float(length),
-                    **matched
-                }
-        except Exception:
-            pass
+                    return _normalize_candidate_dict(cand, candidate_id)
+            raise HTTPException(
+                status_code=404,
+                detail=f"Candidate trajectory '{candidate_id}' not found for case '{case_id}'."
+            )
 
-    # Canonical fallback trajectory for testing/rehearsal
-    return {
-        "candidate_id": candidate_id,
-        "entry_point": [120.0, -180.0, -45.0],
-        "target_point": [85.0, -120.0, -60.0],
-        "calyx_name": "Posterior Lower Pole Calyx",
-        "length_mm": 72.5,
-    }
+    # 2. Secondary source: case_meta.json plan.candidates
+    plan = meta.get("plan") or {}
+    candidates = plan.get("candidates") or []
+    if isinstance(candidates, list) and candidates:
+        for cand in candidates:
+            if cand.get("candidate_id") == candidate_id or cand.get("id") == candidate_id:
+                return _normalize_candidate_dict(cand, candidate_id)
+        raise HTTPException(
+            status_code=404,
+            detail=f"Candidate trajectory '{candidate_id}' not found for case '{case_id}'."
+        )
+
+    # 3. Canonical rehearsal fallback strictly for un-planned demo cases (e.g. test_case)
+    if meta.get("is_demo", False):
+        return {
+            "candidate_id": candidate_id,
+            "entry_point": [120.0, -180.0, -45.0],
+            "target_point": [85.0, -120.0, -60.0],
+            "calyx_name": "Posterior Lower Pole Calyx",
+            "length_mm": 72.5,
+        }
+
+    raise HTTPException(
+        status_code=404,
+        detail=f"Candidate trajectory '{candidate_id}' not found for case '{case_id}'."
+    )
 
 
 @router.get("/{case_id}/us/probes")
@@ -223,40 +234,75 @@ def get_simulated_bmode_image(
     traj_len = float(np.linalg.norm(target - entry))
     current_depth = min(insertion_depth_mm, traj_len)
 
-    # Check if active CT volume is cached
-    from app.api.main import get_cached_volume
-    cached = get_cached_volume(case_id)
+    # Check if active CT volume is cached, else load from disk on cache miss
+    from app.api.main import get_cached_volume, set_cached_volume
+    meta = _load_case_meta_optional(case_id)
 
-    sim = BModeUltrasoundSimulator(
-        probe=probe,
-        dynamic_range_db=dynamic_range_db,
-    )
-
-    if cached is not None and "volume" in cached and "spatial" in cached:
-        vol = cached["volume"]
-        spatial = cached["spatial"]
-        dz = float(spatial.spacing[2]) if hasattr(spatial, "spacing") else getattr(spatial, "slice_thickness", 1.0)
-        dy = float(spatial.spacing[0]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[0]
-        dx = float(spatial.spacing[1]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[1]
-        spacing = (dz, dy, dx)
-        origin = (float(spatial.origin[2]), float(spatial.origin[1]), float(spatial.origin[0]))
-        result = sim.simulate_from_ct_volume(
-            ct_volume=vol,
-            voxel_spacing_mm=spacing,
-            volume_origin_mm=origin,
-            probe_pose=probe_pose,
-            needle_trajectory=(entry, target, current_depth),
+    if not _US_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Server busy: Maximum concurrent ultrasound simulations active. Please retry shortly."
         )
+    try:
+        cached = get_cached_volume(case_id)
+        if cached is None:
+            input_path = resolve_case_input_path(case_id, meta) if meta else (get_case_dir(case_id) / "raw" / "phantom.nii.gz")
+            if input_path.exists():
+                if input_path.is_dir():
+                    dcm_res = load_dicom_series(input_path)
+                    vol_loaded, spatial_loaded = dcm_res.volume_hu, dcm_res.spatial_orientation
+                else:
+                    nii_res = load_research_nifti(input_path)
+                    vol_loaded, spatial_loaded = nii_res.volume_hu, nii_res.spatial_orientation
+                set_cached_volume(case_id, vol_loaded, spatial_loaded)
+                cached = {"volume": vol_loaded, "spatial": spatial_loaded}
+
+        sim = BModeUltrasoundSimulator(
+            probe=probe,
+            dynamic_range_db=dynamic_range_db,
+        )
+
+        if cached is not None and "volume" in cached and "spatial" in cached:
+            vol = cached["volume"]
+            spatial = cached["spatial"]
+            # BModeUltrasoundSimulator expects (Z, Y, X) whereas loaded CT volumes are (Y, X, Z)
+            vol_zyx = np.transpose(vol, (2, 0, 1))
+            dz = float(spatial.spacing[2]) if hasattr(spatial, "spacing") else getattr(spatial, "slice_thickness", 1.0)
+            dy = float(spatial.spacing[1]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[0]
+            dx = float(spatial.spacing[0]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[1]
+            spacing = (dz, dy, dx)
+            origin = (float(spatial.origin[2]), float(spatial.origin[1]), float(spatial.origin[0]))
+            result = sim.simulate_from_ct_volume(
+                ct_volume=vol_zyx,
+                voxel_spacing_mm=spacing,
+                volume_origin_mm=origin,
+                probe_pose=probe_pose,
+                needle_trajectory=(entry, target, current_depth),
+            )
+        elif meta.get("is_demo", False):
+            # High-fidelity synthetic renal ultrasound phantom (demo/rehearsal only)
+            result = sim.simulate_synthetic_phantom(
+                has_stone=True,
+                has_needle=(current_depth > 0.0),
+                stone_depth_mm=min(65.0, traj_len),
+                needle_angle_deg=45.0,
+            )
+        else:
+            raise HTTPException(
+                status_code=404,
+                detail=f"CT volume not found for case '{case_id}' to simulate B-mode ultrasound."
+            )
+    finally:
+        _US_SEMAPHORE.release()
+
+    if abs(gain_db) > 1e-6:
+        gain_scale = 10.0 ** (gain_db / 40.0)
+        adjusted = np.clip(result.image_uint8.astype(np.float32) * gain_scale, 0.0, 255.0).astype(np.uint8)
+        buf = io.BytesIO()
+        Image.fromarray(adjusted, mode="L").save(buf, format="PNG")
+        png_bytes = buf.getvalue()
     else:
-        # High-fidelity synthetic renal ultrasound phantom
-        result = sim.simulate_synthetic_phantom(
-            has_stone=True,
-            has_needle=(current_depth > 0.0),
-            stone_depth_mm=min(65.0, traj_len),
-            needle_angle_deg=45.0,
-        )
-
-    png_bytes = result.to_png_bytes()
+        png_bytes = result.to_png_bytes()
 
     # Calculate NAVI for response headers
     navi_eval = calculate_needle_acoustic_visibility(
@@ -343,6 +389,10 @@ def get_position_uncertainty_report(
     ventilation excursion, probe contact pressure, and runs Monte Carlo hazard clearance.
     """
     cand = _get_candidate_trajectory(case_id, candidate_id)
+    meta = _load_case_meta_optional(case_id)
+    target_side = str(meta.get("target_side") or "left").strip().lower()
+    is_right_kidney = target_side == "right"
+
     entry = np.array(cand.get("entry_point", [120.0, -180.0, -45.0]), dtype=float)
     target = np.array(cand.get("target_point", [85.0, -120.0, -60.0]), dtype=float)
 
@@ -350,31 +400,54 @@ def get_position_uncertainty_report(
     norm_diff = np.linalg.norm(diff)
     probe_norm = diff / norm_diff if norm_diff > 1e-4 else np.array([0.0, 1.0, 0.0])
 
-    engine = StratifiedPositioningCovarianceEngine(
-        position=position,
-        habitus=habitus,
-        ventilation=ventilation,
-        is_right_kidney=True,
-    )
+    # Extract real hazard clearances from candidates.json when available
+    baseline_clearances: Dict[str, float] = {}
+    for h in (cand.get("hazards") or cand.get("hazard_evaluations") or []):
+        if isinstance(h, dict) and "hazard_name" in h:
+            val = h.get("effective_clearance_mm")
+            if val is None:
+                val = h.get("observed_clearance_mm")
+            if val is not None:
+                baseline_clearances[str(h["hazard_name"])] = float(val)
 
-    sigma_pos = engine.get_positioning_covariance()
-    sigma_resp = engine.get_respiratory_covariance()
-    sigma_probe = engine.get_probe_pressure_covariance(probe_norm)
-    sigma_total = engine.get_total_covariance(probe_norm)
+    if not baseline_clearances:
+        if not meta.get("is_demo", False):
+            raise HTTPException(
+                status_code=422,
+                detail=f"No hazard clearance data available for candidate '{candidate_id}'."
+            )
+        baseline_clearances = {
+            "Colon": 14.5,
+            "Spleen": 28.0,
+            "Pleura_Lung": 18.2,
+            "Intercostal_Vessels": 8.5,
+        }
 
-    # Nominal clearances to critical hazards
-    baseline_clearances = {
-        "Colon": 14.5,
-        "Spleen": 28.0,
-        "Pleura_Lung": 18.2,
-        "Intercostal_Vessels": 8.5,
-    }
+    if not _US_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Server busy: Maximum concurrent ultrasound simulations active. Please retry shortly."
+        )
+    try:
+        engine = StratifiedPositioningCovarianceEngine(
+            position=position,
+            habitus=habitus,
+            ventilation=ventilation,
+            is_right_kidney=is_right_kidney,
+        )
 
-    mc_eval = evaluate_monte_carlo_hazard_clearance(
-        baseline_clearances_mm=baseline_clearances,
-        total_covariance=sigma_total,
-        n_samples=2000,
-    )
+        sigma_pos = engine.get_positioning_covariance()
+        sigma_resp = engine.get_respiratory_covariance()
+        sigma_probe = engine.get_probe_pressure_covariance(probe_norm)
+        sigma_total = engine.get_total_covariance(probe_norm)
+
+        mc_eval = evaluate_monte_carlo_hazard_clearance(
+            baseline_clearances_mm=baseline_clearances,
+            total_covariance=sigma_total,
+            n_samples=2000,
+        )
+    finally:
+        _US_SEMAPHORE.release()
 
     return {
         "case_id": case_id,
@@ -383,7 +456,7 @@ def get_position_uncertainty_report(
             "operative_position": position.value,
             "patient_habitus": habitus.value,
             "ventilation_mode": ventilation.value,
-            "kidney_laterality": "RIGHT (Liver splinted)",
+            "kidney_laterality": "RIGHT (Liver splinted)" if is_right_kidney else "LEFT (Splenic-adjacent)",
         },
         "covariance_breakdown_mm2": {
             "positioning_trace": round(float(np.trace(sigma_pos)), 2),
