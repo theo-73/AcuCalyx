@@ -10,8 +10,8 @@
 FROM node:22-slim AS frontend-builder
 
 WORKDIR /frontend
-COPY app/frontend/package.json app/frontend/package-lock.json* /frontend/
-RUN npm ci
+COPY app/frontend/package.json /frontend/
+RUN npm install --no-audit --no-fund
 COPY app/frontend/ /frontend/
 RUN npm run typecheck && npm run build
 
