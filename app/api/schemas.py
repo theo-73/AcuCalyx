@@ -12,7 +12,7 @@ Defines strict request/response models for:
 
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional, Tuple
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CaseState(str, Enum):
@@ -109,12 +109,12 @@ class CaseSummaryResponse(BaseModel):
     stone_count: int = 0
     candidate_count: int = 0
     clinical_notice: str = ""
-    owner_doctor_id: Optional[str] = "DOC_ELENA_CHEN"
-    owner_doctor_name: Optional[str] = "Dr. Elena Chen, MD, FACS"
-    patient_id: Optional[str] = "PT-7821"
-    patient_age: Optional[int] = 56
-    patient_sex: Optional[str] = "M"
-    clinical_indication: Optional[str] = "Complex lower pole calculus (GSS II)"
+    owner_doctor_id: Optional[str] = None
+    owner_doctor_name: Optional[str] = None
+    patient_id: Optional[str] = None
+    patient_age: Optional[int] = None
+    patient_sex: Optional[str] = None
+    clinical_indication: Optional[str] = None
     scheduled_procedure_date: Optional[str] = None
     privacy_status: Optional[str] = "RESTRICTED_ATTENDING_ONLY"
     has_imaging: bool = False
@@ -171,21 +171,27 @@ class CaseUpdateRequest(BaseModel):
 
 
 class PlanGenerationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     target_side: str = Field(default="left", pattern="^(left|right)$", description="'left' or 'right'")
-    coarse_step_mm: float = Field(default=15.0, description="Flank skin sampling step")
-    monte_carlo_samples: int = Field(default=200, description="Stochastic perturbation iterations")
+    coarse_step_mm: float = Field(default=15.0, ge=2.0, le=50.0, description="Flank skin sampling step")
+    monte_carlo_samples: int = Field(default=200, ge=10, le=5000, description="Stochastic perturbation iterations")
     allow_marginal: bool = Field(default=False, description="Proceed with marginal DICOM quality")
     segmentation_method: Optional[str] = Field(default=None, description="Explicit segmentation backend ('TOTALSEGMENTATOR' or 'HEURISTIC_DEMO')")
     allow_fallback_segmentation: bool = Field(default=False, description="Permits audited heuristic anatomical corridor segmentation if native TotalSegmentator weights are unmounted")
 
 
 class TrajectorySelectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     candidate_id: str
     clinician_id: str = "Surgeon_01"
     clinical_rationale: Optional[str] = "Selected optimal lower pole infundibular corridor avoiding pleural reflection."
 
 
 class ManualOverrideRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     override_type: str = Field(..., description="'CALYX_TARGET', 'MASK_ADJUSTMENT', or 'HAZARD_BUFFER'")
     target_calyx_id: Optional[str] = None
     modified_coordinates_lps: Optional[List[float]] = None

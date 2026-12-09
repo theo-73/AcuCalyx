@@ -114,7 +114,17 @@ def test_api_case_lifecycle_workflow():
     assert "BULLS_EYE" in f_data["views"]
     assert "PROGRESSION" in f_data["views"]
 
-    # 13. Download Preoperative Planning PDF Report
+    # 13. Stale plan must block PDF report download with HTTP 409, then succeed after re-planning
+    stale_pdf_res = client.get(f"/api/cases/{case_id}/report")
+    assert stale_pdf_res.status_code == 409
+
+    replan_res = client.post(
+        f"/api/cases/{case_id}/plan",
+        json={"target_side": "left", "coarse_step_mm": 15.0, "monte_carlo_samples": 30}
+    )
+    assert replan_res.status_code == 200
+    assert replan_res.json()["is_stale"] is False
+
     pdf_res = client.get(f"/api/cases/{case_id}/report")
     assert pdf_res.status_code == 200
     assert pdf_res.headers["content-type"] == "application/pdf"

@@ -219,7 +219,7 @@ def _discover_case_capabilities(case_id: str, meta: Dict[str, Any]) -> tuple[boo
 
 
 def _build_case_summary_response(meta: Dict[str, Any], *, notice_override: Optional[str] = None) -> CaseSummaryResponse:
-    """Constructs a consistent CaseSummaryResponse preserving demo and U1/U2 interlock status."""
+    """Constructs CaseSummaryResponse from real metadata and disk capabilities without fabricating defaults."""
     case_id = meta["case_id"]
     has_imaging, available_meshes = _discover_case_capabilities(case_id, meta)
     return CaseSummaryResponse(
@@ -234,12 +234,12 @@ def _build_case_summary_response(meta: Dict[str, Any], *, notice_override: Optio
         stone_count=meta.get("stone_count", 0),
         candidate_count=meta.get("candidate_count", 0),
         clinical_notice=notice_override if notice_override is not None else meta.get("clinical_notice", ""),
-        owner_doctor_id=meta.get("owner_doctor_id", "DOC_ELENA_CHEN"),
-        owner_doctor_name=meta.get("owner_doctor_name", "Dr. Elena Chen, MD, FACS"),
-        patient_id=meta.get("patient_id", f"PT-{abs(hash(case_id)) % 9000 + 1000}"),
-        patient_age=meta.get("patient_age", 54),
-        patient_sex=meta.get("patient_sex", "M"),
-        clinical_indication=meta.get("clinical_indication", "Lower pole nephrolithiasis"),
+        owner_doctor_id=meta.get("owner_doctor_id"),
+        owner_doctor_name=meta.get("owner_doctor_name"),
+        patient_id=meta.get("patient_id"),
+        patient_age=meta.get("patient_age"),
+        patient_sex=meta.get("patient_sex"),
+        clinical_indication=meta.get("clinical_indication"),
         scheduled_procedure_date=meta.get("scheduled_procedure_date"),
         privacy_status=meta.get("privacy_status", "RESTRICTED_ATTENDING_ONLY"),
         has_imaging=has_imaging,
@@ -318,7 +318,7 @@ def create_demo_case(
     Creates an instant synthetic phantom case with analytical ground truth.
     Allocated directly to the authenticated physician's private clinical vault.
     """
-    case_id = f"DEMO_PHANTOM_{datetime.now().strftime('%H%M%S')}"
+    case_id = f"DEMO_PHANTOM_{datetime.now().strftime('%H%M%S')}_{secrets.token_hex(3).upper()}"
     case_dir = get_case_dir(case_id)
     raw_dir = case_dir / "raw"
     artifacts_dir = case_dir / "artifacts"
@@ -1160,21 +1160,36 @@ def get_candidate_comparison_matrix(
         try:
             with open(p_file, "r") as f:
                 pdata = json.load(f)
-            prov_hash = pdata.get("provenance_hash_sha256", "N/A")
+            prov_hash = pdata.get("provenance_hash_sha256") or pdata.get("input_data_sha256") or "N/A"
         except Exception:
             pass
 
     items = []
     for c in cands:
-        hazards = {h["hazard_name"]: h for h in c.get("hazards", [])}
-        
-        pleura_h = hazards.get("pleural_envelope_left") or hazards.get("pleural_envelope_right")
-        colon_h = hazards.get("colon")
+        hazards = {h["hazard_name"]: h for h in c.get("hazards", []) if isinstance(h, dict) and "hazard_name" in h}
+
+        pleura_h = (
+            hazards.get("pleural_recess")
+            or hazards.get("pleural_envelope_left")
+            or hazards.get("pleural_envelope_right")
+            or next((v for k, v in hazards.items() if k.lower().startswith("pleural_envelope_") or "pleura" in k.lower()), None)
+        )
+        colon_h = hazards.get("colon") or next((v for k, v in hazards.items() if "colon" in k.lower()), None)
         rib_h = (
-            hazards.get("intercostal_nv_bundle_left") or
-            hazards.get("intercostal_nv_bundle_right") or
-            hazards.get("rib_left_12") or
-            hazards.get("rib_right_12")
+            hazards.get("rib_bone")
+            or hazards.get("intercostal_nv_bundle_left")
+            or hazards.get("intercostal_nv_bundle_right")
+            or hazards.get("rib_left_12")
+            or hazards.get("rib_right_12")
+            or next((v for k, v in hazards.items() if k.lower().startswith("rib_") or "intercostal" in k.lower()), None)
+        )
+        vascular_h = next(
+            (
+                v for k, v in hazards.items()
+                if any(tok in k.lower() for tok in ("vascular", "artery", "vein", "aorta", "vena_cava", "ivc", "vessel"))
+                and "intercostal" not in k.lower()
+            ),
+            None,
         )
 
         pleura_clearance = MetricValue(
@@ -1193,14 +1208,12 @@ def get_candidate_comparison_matrix(
             reason=None if colon_h else "Colon hazard mask unavailable."
         )
 
-        effective_vals = [h.get("effective_clearance_mm") for h in c.get("hazards", []) if h.get("effective_clearance_mm") is not None]
-        if effective_vals:
+        if vascular_h and vascular_h.get("effective_clearance_mm") is not None:
             vascular_clearance = MetricValue(
-                value=float(min(effective_vals)),
+                value=float(vascular_h["effective_clearance_mm"]),
                 unit="mm",
-                status="DERIVED",
-                confidence="MEDIUM",
-                reason="Derived from regional segmental hazard corridor distance field."
+                status="MEASURED",
+                confidence="HIGH",
             )
         else:
             vascular_clearance = MetricValue(
@@ -1271,8 +1284,8 @@ def get_candidate_comparison_matrix(
         dz = target_lps[2] - entry_lps[2]
 
         # Signed directional projection angles in physical LPS coordinates
-        coronal_angle = float(np.degrees(np.arctan2(dz, dx + 1e-6)))
-        sagittal_angle = float(np.degrees(np.arctan2(dz, dy + 1e-6)))
+        coronal_angle = float(np.degrees(np.arctan2(dz, dx)))
+        sagittal_angle = float(np.degrees(np.arctan2(dz, dy)))
 
         items.append(CandidateComparisonItem(
             candidate_id=c["candidate_id"],
@@ -1398,7 +1411,7 @@ def get_mpr_slice(
     meta: Dict[str, Any] = Depends(verify_case_access),
     orientation: str = Query(default="AXIAL", description="'AXIAL', 'CORONAL', or 'SAGITTAL'"),
     slice_index: int = Query(default=40, ge=0),
-    window_width: float = Query(default=400.0),
+    window_width: float = Query(default=400.0, gt=0.0),
     window_level: float = Query(default=40.0),
     crosshair_px: Optional[int] = Query(default=None, description="Optional target reticle pixel X"),
     crosshair_py: Optional[int] = Query(default=None, description="Optional target reticle pixel Y")
@@ -1598,16 +1611,41 @@ def get_case_nephrolithometry(case_id: str, meta: Dict[str, Any] = Depends(verif
     has_hydronephrosis = False
     calyces_count = 1
 
+    is_staghorn = False
+    is_partial_staghorn = False
+
     if s_file.is_file():
         with open(s_file, "r") as f:
             stones = json.load(f)
-        if stones:
+        if isinstance(stones, list) and stones:
             stone_count = len(stones)
-            mean_hu = float(stones[0].get("peak_hu", 900.0) * 0.8)
-            # Estimate surface area from volume or feret
-            feret = float(stones[0].get("max_feret_diameter_mm", 12.0))
-            stone_surface_area_mm2 = float(np.pi * (feret / 2.0) ** 2)
-            stone_locations = [s.get("location_description", "lower_pole") for s in stones]
+            total_vol = sum(max(0.0, float(s.get("volume_mm3", 0.0))) for s in stones)
+            if total_vol > 0.0:
+                weighted_hu_sum = 0.0
+                for s in stones:
+                    s_hu = s.get("mean_hu")
+                    if s_hu is None:
+                        s_hu = float(s.get("peak_hu", 900.0)) * 0.8
+                    weighted_hu_sum += float(s_hu) * max(0.0, float(s.get("volume_mm3", 0.0)))
+                mean_hu = weighted_hu_sum / total_vol
+            else:
+                hu_vals = [
+                    float(s["mean_hu"]) if s.get("mean_hu") is not None else float(s.get("peak_hu", 900.0)) * 0.8
+                    for s in stones
+                ]
+                mean_hu = sum(hu_vals) / len(hu_vals)
+
+            stone_surface_area_mm2 = sum(
+                float(np.pi * (float(s.get("max_feret_diameter_mm", 12.0)) / 2.0) ** 2)
+                for s in stones
+            )
+            stone_locations = [
+                str(s.get("location_description") or s.get("target_calyx") or s.get("calyx_id") or "lower_pole")
+                for s in stones
+            ]
+            calyces_count = max(1, len({loc for loc in stone_locations}))
+            is_staghorn = any("full_staghorn" in str(s.get("tier", "")).lower() or "complete staghorn" in str(s.get("location_description", "")).lower() for s in stones)
+            is_partial_staghorn = (not is_staghorn) and any("staghorn" in str(s.get("tier", "")).lower() or "staghorn" in str(s.get("location_description", "")).lower() for s in stones)
 
     if c_file.is_file():
         with open(c_file, "r") as f:
@@ -1618,8 +1656,8 @@ def get_case_nephrolithometry(case_id: str, meta: Dict[str, Any] = Depends(verif
     guys = compute_guys_stone_score(
         stone_count=stone_count,
         stone_locations=stone_locations,
-        is_staghorn=False,
-        is_partial_staghorn=False,
+        is_staghorn=is_staghorn,
+        is_partial_staghorn=is_partial_staghorn,
         has_abnormal_anatomy=False
     )
 
@@ -1885,6 +1923,11 @@ def _ensure_planning_report(case_id: str) -> Path:
 @app.get("/api/cases/{case_id}/pdf-report")
 def download_planning_report(case_id: str, meta: Dict[str, Any] = Depends(verify_case_access)):
     """Downloads the auditable 2-page Preoperative Planning PDF Report."""
+    if meta.get("is_stale", False):
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot download preoperative planning report on a stale plan. Re-planning is required following clinician overrides."
+        )
     pdf_path = _ensure_planning_report(case_id)
     return FileResponse(
         path=pdf_path,
