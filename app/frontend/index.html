@@ -3,9 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AcuCalyx™ — Clinical Decision Support for PCNL</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230284c7' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Ccircle cx='12' cy='12' r='3' fill='%230284c7'/%3E%3C/svg%3E">
+  <title>AcuCalyx — Preoperative PCNL Access Planning Research Prototype</title>
+  <meta name="description" content="AcuCalyx is an investigational preoperative research workstation for percutaneous nephrolithotomy (PCNL): 3D calyceal tract evaluation, signed-distance organ clearance checks, fail-closed safety gates, and simulated C-arm fluoroscopy angles.">
+  <meta property="og:title" content="AcuCalyx — Preoperative PCNL Access Planning Prototype">
+  <meta property="og:description" content="Investigational open-source workstation for preoperative percutaneous renal access evaluation, fail-closed visceral clearance checks, and C-arm angle rehearsal.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/landing/real_cockpit.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AcuCalyx — Preoperative PCNL Access Planning Prototype">
+  <meta name="twitter:description" content="3D percutaneous renal access evaluation, fail-closed hazard gates, and preoperative C-arm angle rehearsal. Investigational research prototype.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23061114'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%232dd4bf' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23e0b04a'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css?v=20261002_05">
+  <link rel="stylesheet" href="landing.css?v=20261209_04">
   
   <!-- Three.js and Loaders -->
   <!-- Three.js and Loaders (Air-Gapped Offline Clinical Deployment & Fallback) -->
@@ -249,84 +258,297 @@
 
         <!-- VIEW 0: Public Clinical Landing Page -->
         <section id="view-landing" class="page-view">
-          <header class="landing-nav">
-            <div class="landing-brand">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <circle cx="12" cy="12" r="10" stroke="#00d2ff"/>
-                <path d="M12 6v6l4 2" stroke="#00e5a3"/>
-                <circle cx="12" cy="12" r="3" fill="#00d2ff"/>
-              </svg>
-              <span>Acu<strong>Calyx</strong>™</span>
-              <span class="landing-env-pill">CDS WORKSTATION v2.1</span>
+          <div class="landing-scroll-progress" aria-hidden="true">
+            <div class="landing-scroll-progress-bar" id="landing-scroll-progress-bar"></div>
+          </div>
+
+          <header class="landing-nav" id="landing-nav">
+            <div class="landing-nav-inner">
+              <a href="#landing-top" data-landing-scroll="landing-top" class="landing-brand">
+                <span class="landing-brand-emblem" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2">
+                    <circle cx="12" cy="12" r="8.5" stroke="#2dd4bf"/>
+                    <circle cx="12" cy="12" r="2.3" fill="#e0b04a"/>
+                  </svg>
+                </span>
+                <span class="landing-brand-title">Acu<span>Calyx</span></span>
+                <span class="landing-proto-note">Research Prototype · v2.1</span>
+              </a>
+
+              <nav class="landing-nav-links" aria-label="Landing Sections">
+                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Product pipeline</a>
+                <a href="#landing-safety" data-landing-scroll="landing-safety">Safety gates</a>
+                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation &amp; limits</a>
+                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Demo personas</a>
+              </nav>
+
+              <div class="landing-nav-actions">
+                <button type="button" class="landing-btn landing-btn-ghost" id="landing-btn-signin">Sign in</button>
+                <button type="button" class="landing-btn landing-btn-primary" id="landing-btn-launch-demo">Try the demo</button>
+                <button
+                  type="button"
+                  class="landing-mobile-menu-btn"
+                  id="landing-mobile-menu-btn"
+                  aria-label="Toggle navigation menu"
+                  aria-expanded="false"
+                  aria-controls="landing-mobile-drawer"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="4" y1="7" x2="20" y2="7"/>
+                    <line x1="4" y1="12" x2="20" y2="12"/>
+                    <line x1="4" y1="17" x2="20" y2="17"/>
+                  </svg>
+                </button>
+              </div>
             </div>
-            <nav class="landing-nav-links" aria-label="Landing Sections">
-              <a href="#landing-workflow" data-landing-scroll="landing-workflow">Workflow</a>
-              <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Capabilities</a>
-              <a href="#landing-safety" data-landing-scroll="landing-safety">Safety</a>
-            </nav>
-            <div class="landing-nav-actions">
-              <button type="button" class="btn btn-sm" id="landing-btn-signin">Sign In</button>
-              <button type="button" class="btn btn-sm" id="landing-btn-signup">Sign Up</button>
-              <button type="button" class="btn btn-primary btn-sm" id="landing-btn-launch-demo">Launch Demo</button>
+
+            <div class="landing-mobile-drawer" id="landing-mobile-drawer">
+              <div class="landing-mobile-drawer-links">
+                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Product pipeline</a>
+                <a href="#landing-safety" data-landing-scroll="landing-safety">Safety gates</a>
+                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation &amp; limits</a>
+                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Demo personas</a>
+              </div>
+              <button type="button" class="landing-btn landing-btn-ghost" id="landing-mobile-btn-signin" style="width: 100%;">
+                Sign in or create account
+              </button>
             </div>
           </header>
 
-          <div class="landing-content">
-            <section class="landing-hero">
-              <div class="landing-hero-copy">
-                <div class="landing-cds-badge">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                  <span>PREOPERATIVE PLANNING &amp; CLINICAL DECISION SUPPORT ONLY</span>
-                </div>
-                <h1 class="landing-hero-title">Multi-Objective PCNL Access Planning &amp; Virtual Rehearsal</h1>
-                <p class="landing-hero-subtitle">
-                  Evaluate percutaneous renal calyx corridors, quantify organ hazard clearances with Monte Carlo perturbation bounds, and rehearse C-arm Bull's-Eye and ultrasound alignment before entering the OR.
-                </p>
-                <div class="landing-hero-ctas">
-                  <button type="button" class="btn btn-primary landing-cta-primary" id="landing-hero-demo">
-                    Try Demo as a Physician
-                  </button>
-                  <button type="button" class="btn landing-cta-secondary" id="landing-hero-signin">
-                    Sign In
-                  </button>
+          <div id="landing-top">
+            <!-- ACT I: Hero -->
+            <section class="landing-hero-stage">
+              <div class="hero-bg-wrap" aria-hidden="true">
+                <img
+                  id="landing-hero-parallax-img"
+                  class="hero-bg-img"
+                  src="assets/landing/hero_kidney_widescreen.webp"
+                  width="1344"
+                  height="756"
+                  fetchpriority="high"
+                  decoding="async"
+                  alt=""
+                />
+                <div class="hero-scrim"></div>
+              </div>
+
+              <div class="hero-body">
+                <div class="landing-container" style="width: 100%;">
+                  <div class="hero-copy">
+                    <div class="hero-context">
+                      <span class="clinical-state state-caution-dark">Investigational prototype</span>
+                      <span>Not cleared or approved by the FDA</span>
+                    </div>
+                    <h1 class="hero-headline">
+                      Percutaneous renal access,<br />
+                      <em>before the first incision.</em>
+                    </h1>
+                    <p class="hero-lead">
+                      AcuCalyx is an open-source research workstation for preoperative PCNL planning—evaluating calyceal access corridors from thin-slice CT, checking signed-distance organ clearances, and rehearsing C-arm fluoroscopy angles before surgery.
+                    </p>
+                    <div class="hero-ctas">
+                      <button type="button" class="landing-btn landing-btn-primary landing-btn-lg" id="landing-hero-demo">
+                        Try the demo <span class="arrow">&rarr;</span>
+                      </button>
+                      <button type="button" class="landing-btn landing-btn-ghost landing-btn-lg" id="landing-hero-signin">
+                        Sign in
+                      </button>
+                    </div>
+                    <p class="hero-illust-note">
+                      Illustrative anatomical diagram shown · Real workstation captures &amp; 3D video follow below.
+                    </p>
+                  </div>
                 </div>
               </div>
 
-              <div class="landing-hero-visual" aria-label="3D, DRR Fluoroscopy, and Ultrasound Preview">
-                <div class="landing-preview-card">
-                  <div class="landing-preview-header">
-                    <span>PREOPERATIVE REHEARSAL SUITE</span>
-                    <span class="landing-preview-tag">NON-STERILE DISPLAY</span>
+              <div class="hero-mobile-art">
+                <img
+                  src="assets/landing/hero_kidney_widescreen.webp"
+                  width="1344"
+                  height="756"
+                  decoding="async"
+                  alt="Illustrative coronal diagram of a human kidney with a lower-pole calculus and percutaneous access trajectory"
+                />
+              </div>
+
+              <div class="proof-bar">
+                <div class="proof-bar-inner">
+                  <div class="proof-items">
+                    <span><span class="proof-num">459</span>automated tests passing</span>
+                    <span><span class="proof-num">U1–U5</span>fail-closed safety gates</span>
+                    <span><span class="proof-num">SHA-256</span>plan provenance</span>
+                    <span>DICOM de-identification (in progress)</span>
                   </div>
-                  <div class="landing-preview-grid">
-                    <div class="landing-preview-pane">
-                      <div class="landing-preview-pane-title">3D Calyx Corridor</div>
-                      <svg viewBox="0 0 120 84" class="landing-preview-svg" aria-hidden="true">
-                        <path d="M55 12 C32 14, 24 36, 30 56 C35 72, 56 76, 68 64 C74 56, 66 44, 70 36 C74 28, 78 14, 55 12 Z" fill="rgba(185,28,28,0.28)" stroke="#ef4444" stroke-width="1.5"/>
-                        <circle cx="48" cy="54" r="6" fill="#fef08a" opacity="0.9"/>
-                        <line x1="16" y1="68" x2="48" y2="54" stroke="#00e5a3" stroke-width="2.5" stroke-dasharray="3 2"/>
-                        <circle cx="16" cy="68" r="4" fill="none" stroke="#00d2ff" stroke-width="1.5"/>
-                      </svg>
-                      <div class="landing-preview-caption">Pareto tract &amp; 30 Fr safety sheath</div>
-                    </div>
-                    <div class="landing-preview-pane">
-                      <div class="landing-preview-pane-title">Virtual DRR Bull's-Eye</div>
-                      <svg viewBox="0 0 120 84" class="landing-preview-svg" aria-hidden="true">
-                        <rect x="8" y="8" width="104" height="68" rx="4" fill="#060911" stroke="#334155"/>
-                        <circle cx="60" cy="42" r="22" fill="none" stroke="#38bdf8" stroke-width="1" stroke-dasharray="3 3"/>
-                        <circle cx="60" cy="42" r="10" fill="none" stroke="#00e5a3" stroke-width="1.5"/>
-                        <circle cx="60" cy="42" r="3" fill="#00e5a3"/>
-                        <line x1="30" y1="42" x2="90" y2="42" stroke="#475569" stroke-width="0.8"/>
-                        <line x1="60" y1="14" x2="60" y2="70" stroke="#475569" stroke-width="0.8"/>
-                      </svg>
-                      <div class="landing-preview-caption">Coaxial gantry presets &amp; readback</div>
-                    </div>
-                    <div class="landing-preview-pane landing-preview-pane-wide">
-                      <div class="landing-preview-pane-title">Simulated B-Mode Ultrasound &amp; MPR Cross-Check</div>
-                      <div class="landing-preview-pills">
-                        <span>Axial / Coronal / Sagittal MPR</span>
-                        <span>Acoustic Window Check</span>
-                        <span>Flexible Reachability (M15)</span>
+                  <div class="proof-links">
+                    <a href="https://github.com/theo-73/AcuCalyx" target="_blank" rel="noopener noreferrer">GitHub repository &rarr;</a>
+                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs/regulatory" target="_blank" rel="noopener noreferrer">Architecture &amp; docs &rarr;</a>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ACT II: Cited Clinical Context -->
+            <section class="context-band tinted-band">
+              <div
+                class="ambient-wash"
+                aria-hidden="true"
+                style="width: 460px; height: 460px; top: -120px; right: -80px; background: rgba(13, 110, 110, 0.11);"
+              ></div>
+              <div class="landing-container">
+                <p class="section-intro-label reveal">Clinical motivation</p>
+                <h2 class="editorial-statement reveal reveal-delay-1">
+                  Reconstructing 3D calyceal geometry from flat axial CT slices remains one of endourology’s steepest technical barriers.
+                </h2>
+
+                <div class="stats-ledger">
+                  <div class="stat-card fx-card reveal">
+                    <div class="stat-number"><span data-count="32.3" data-decimals="1">32.3</span><span class="unit">%</span><sup>[1]</sup></div>
+                    <p class="stat-caption">
+                      of US PCNL procedures in 2017 had <em>de novo</em> renal access established by the operating urologist (up from 12.8% in 2007; remaining cases relied on external access).
+                    </p>
+                  </div>
+                  <div class="stat-card fx-card reveal reveal-delay-1">
+                    <div class="stat-number"><span data-count="7.8" data-decimals="1">7.8</span><span class="unit">%</span><sup>[2]</sup></div>
+                    <p class="stat-caption">
+                      significant bleeding rate (and 1.8% pleural hydrothorax rate) prospectively recorded across 5,803 global PCNL procedures.
+                    </p>
+                  </div>
+                  <div class="stat-card fx-card reveal reveal-delay-2">
+                    <div class="stat-number">&lt;&thinsp;<span data-count="1" data-decimals="0">1</span><span class="unit">%</span><sup>[3]</sup></div>
+                    <p class="stat-caption">
+                      retrorenal colonic perforation incidence—rare (0.3% across 5,039 procedures) but serious, and associated primarily with lower-calyceal tracts.
+                    </p>
+                  </div>
+                </div>
+
+                <div class="citations-list reveal reveal-delay-2">
+                  <span>[1] Metzler IS et al. <em>Surgical Trends in Nephrolithiasis: Increasing De Novo Renal Access by Urologists for Percutaneous Nephrolithotomy.</em> J Endourol. 2021 (n = 19,743 US claims, 2007–2017).</span>
+                  <span>[2] de la Rosette J et al. <em>The Clinical Research Office of the Endourological Society Percutaneous Nephrolithotomy Global Study.</em> J Endourol. 2011;25(1):11–17 (n = 5,803 patients, 96 centers).</span>
+                  <span>[3] El-Nahas AR et al. <em>Colonic perforation during percutaneous nephrolithotomy: study of risk factors.</em> Urology. 2006;67(5):937–941 (15 perforations in 5,039 procedures; 0.3%).</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- ACT III: Sticky 3-Stage Pipeline (Real Product Captures) -->
+            <section id="landing-workflow" class="scrolly-band tinted-band">
+              <div class="landing-container">
+                <div class="scrolly-header reveal">
+                  <p class="section-intro-label">Inside the workstation</p>
+                  <h2 class="scrolly-title">Actual workstation captures across planning, fail-closed rejection, and timeout export.</h2>
+                  <p class="scrolly-sub">
+                    Scroll through the three stages below—each frame is captured directly from the running AcuCalyx FastAPI and WebGL application on synthetic phantom data.
+                  </p>
+                </div>
+
+                <div class="scrolly-grid">
+                  <div class="scrolly-chapters">
+                    <article class="chapter active" data-step="0">
+                      <div class="chapter-step-line">
+                        <span>Stage 1 of 3</span>
+                        <span class="clinical-state state-pass-light">PASSED · 2 tracts ranked</span>
+                      </div>
+                      <h3>3D rehearsal cockpit &amp; stone burden metrics</h3>
+                      <p>
+                        Translucent X-ray silhouette view of the 3D kidney alongside stone volumetry, Hounsfield attenuation, Pareto candidate cards, and synchronized axial CT corridor keyframes. DICOM header de-identification is currently in progress.
+                      </p>
+                      <img
+                        class="mobile-chapter-shot"
+                        src="assets/landing/real_cockpit.webp"
+                        width="1440"
+                        height="900"
+                        loading="lazy"
+                        decoding="async"
+                        alt="Actual screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe on a synthetic phantom"
+                      />
+                    </article>
+
+                    <article class="chapter" data-step="1">
+                      <div class="chapter-step-line">
+                        <span>Stage 2 of 3</span>
+                        <span class="clinical-state state-reject-light">HALTED · 0 tracts emitted</span>
+                      </div>
+                      <h3>Fail-closed “no safe plan” &amp; precondition gates</h3>
+                      <p>
+                        When pre-access laterality verification (U1), operative pose confirmation (U2), or minimum visceral clearance thresholds are not satisfied, planning halts explicitly with zero emitted trajectories instead of offering a fallback path.
+                      </p>
+                      <img
+                        class="mobile-chapter-shot"
+                        src="assets/landing/real_no_safe_plan.webp"
+                        width="1440"
+                        height="900"
+                        loading="lazy"
+                        decoding="async"
+                        alt="Actual screenshot of AcuCalyx halting plan generation fail-closed with zero available candidates when Interlock U1 laterality verification is incomplete"
+                      />
+                    </article>
+
+                    <article class="chapter" data-step="2">
+                      <div class="chapter-step-line">
+                        <span>Stage 3 of 3</span>
+                        <span class="clinical-state state-caution-light">SYNTHETIC PHANTOM EXAMPLE</span>
+                      </div>
+                      <h3>Auditable preoperative PDF &amp; C-arm readback</h3>
+                      <p>
+                        Generates a two-page preoperative planning PDF containing axial and coronal needle-corridor keyframes, stone density distribution, Bull’s-Eye and 90° Progression C-arm angles, a verbal readback checklist, and an input SHA-256 hash.
+                      </p>
+                      <img
+                        class="mobile-chapter-shot"
+                        src="assets/landing/real_timeout_pdf.webp"
+                        width="1440"
+                        height="900"
+                        loading="lazy"
+                        decoding="async"
+                        alt="Actual screenshot of AcuCalyx two-page auditable preoperative planning PDF report showing CT corridor keyframes, stone attenuation table, and C-arm verbal readback protocol"
+                      />
+                    </article>
+                  </div>
+
+                  <div class="scrolly-stage-col">
+                    <div class="product-window">
+                      <div class="product-window-bar">
+                        <div class="window-title-group">
+                          <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                          <span class="window-route" id="landing-stage-route">localhost:8000/#/cockpit — Synthetic phantom example</span>
+                        </div>
+                        <span class="clinical-state state-pass-dark" id="landing-stage-state">PLAN_GENERATED</span>
+                      </div>
+
+                      <div class="stage-media">
+                        <img
+                          class="stage-slide active"
+                          data-slide="0"
+                          src="assets/landing/real_cockpit.webp"
+                          width="1440"
+                          height="900"
+                          loading="lazy"
+                          decoding="async"
+                          alt="Actual screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe"
+                        />
+                        <img
+                          class="stage-slide"
+                          data-slide="1"
+                          src="assets/landing/real_no_safe_plan.webp"
+                          width="1440"
+                          height="900"
+                          loading="lazy"
+                          decoding="async"
+                          alt="Actual screenshot of AcuCalyx fail-closed halt showing 0 available candidates and Interlock U1 precondition error"
+                        />
+                        <img
+                          class="stage-slide"
+                          data-slide="2"
+                          src="assets/landing/real_timeout_pdf.webp"
+                          width="1440"
+                          height="900"
+                          loading="lazy"
+                          decoding="async"
+                          alt="Actual screenshot of AcuCalyx two-page preoperative planning PDF report with CT keyframes and C-arm verbal readback protocol"
+                        />
+                      </div>
+
+                      <div class="stage-caption-bar">
+                        <span id="landing-stage-desc">Live 3D Rehearsal Cockpit · X-ray silhouette &amp; Pareto sidebar</span>
+                        <span>Illustrative synthetic phantom run</span>
                       </div>
                     </div>
                   </div>
@@ -334,93 +556,219 @@
               </div>
             </section>
 
-            <section id="landing-workflow" class="landing-band">
-              <div class="landing-band-header">
-                <h2>3-Step Clinical Decision Support Workflow</h2>
-                <p>Structured preoperative evaluation with fail-closed quality and laterality gates.</p>
-              </div>
-              <div class="landing-steps-grid">
-                <div class="landing-step-card">
-                  <div class="landing-step-num">01</div>
-                  <h3>Ingest &amp; Validate CT</h3>
-                  <p>Upload anonymized DICOM ZIP or NIfTI volumes. Automated PHI guard and CTU slice-spacing quality gates verify geometry before segmentation.</p>
+            <!-- ACT IV: Dark Safety Band + Live 3D WebM Orbit Video -->
+            <section id="landing-safety" class="panorama-band">
+              <div class="landing-container">
+                <div class="panorama-head reveal">
+                  <div>
+                    <p class="section-intro-dark">Spatial clearance &amp; human-factors gates</p>
+                    <h2 class="panorama-title">Clearance evaluated across ribs, pleura, and retrorenal colon.</h2>
+                  </div>
+                  <p class="panorama-sub">
+                    Recorded directly from AcuCalyx’s live Three.js 3D viewer on a synthetic phantom—showing translucent renal parenchyma, vascular trees, costal landmarks, retrorenal colon, and percutaneous corridor geometry in motion.
+                  </p>
                 </div>
-                <div class="landing-step-card">
-                  <div class="landing-step-num">02</div>
-                  <h3>Multi-Objective Pareto Planning</h3>
-                  <p>Rank candidate tracts across working depth, pleural/colon/vascular clearance, rigid vs. flexible stone reach, and Monte Carlo margin uncertainty.</p>
+
+                <div class="panorama-visual-frame reveal">
+                  <div class="video-hud-top">
+                    <span class="video-live-pill">
+                      <span class="video-pulse-dot" aria-hidden="true"></span>
+                      <span>Live 3D engine recording · Synthetic phantom</span>
+                    </span>
+                    <button type="button" class="landing-video-toggle" id="landing-video-toggle" aria-pressed="false">
+                      Pause 3D orbit
+                    </button>
+                  </div>
+
+                  <video
+                    id="landing-corridor-video"
+                    class="panorama-video"
+                    autoplay
+                    muted
+                    loop
+                    playsinline
+                    preload="metadata"
+                    width="1280"
+                    height="720"
+                    poster="assets/landing/corridor_3d_poster.webp"
+                    aria-label="Looping 3D orbit recorded from AcuCalyx Three.js viewer showing translucent kidney, renal vessels, collecting system, ribs, retrorenal colon, and percutaneous access corridor"
+                  >
+                    <source src="assets/landing/corridor_3d_orbit.webm" type="video/webm" />
+                  </video>
+
+                  <div class="panorama-overlay"></div>
+
+                  <div class="panorama-callouts">
+                    <div class="callout-card fx-card reveal reveal-delay-1">
+                      <h4>Costal &amp; pleural envelope</h4>
+                      <p>Classifies candidate tracts as subcostal, intercostal 11–12, or supracostal 10th/11th with explicit pleural risk flags.</p>
+                    </div>
+                    <div class="callout-card fx-card reveal reveal-delay-2">
+                      <h4>30 Fr sheath clearance</h4>
+                      <p>Evaluates signed-distance margins along the full tract cylinder under 200-run Monte Carlo perturbation.</p>
+                    </div>
+                    <div class="callout-card fx-card reveal reveal-delay-3">
+                      <h4>Retrorenal colon check</h4>
+                      <p>Rejects candidate trajectories when effective visceral clearance drops to or below zero millimeters.</p>
+                    </div>
+                  </div>
                 </div>
-                <div class="landing-step-card">
-                  <div class="landing-step-num">03</div>
-                  <h3>3D Rehearsal &amp; OR Timeout Card</h3>
-                  <p>Inspect virtual scalpel cutaways, C-arm Bull's-Eye DRR projections, and print a 1-page preoperative timeout summary with SHA-256 provenance.</p>
+
+                <div class="interlocks-strip">
+                  <div class="interlock-cell reveal">
+                    <div class="interlock-code">U1</div>
+                    <h4>Laterality gate</h4>
+                    <p>Two-step verification against splenic and hepatic CT landmarks before planning unlocks.</p>
+                  </div>
+                  <div class="interlock-cell reveal reveal-delay-1">
+                    <div class="interlock-code">U2</div>
+                    <h4>Operative pose transform</h4>
+                    <p>Explicit supine CT to prone, flank, or Valdivia coordinate confirmation.</p>
+                  </div>
+                  <div class="interlock-cell reveal reveal-delay-2">
+                    <div class="interlock-code">U3</div>
+                    <h4>Hazard &amp; uncertainty</h4>
+                    <p>Anisotropic signed-distance organ clearances paired with Clopper-Pearson bounds.</p>
+                  </div>
+                  <div class="interlock-cell reveal reveal-delay-3">
+                    <div class="interlock-code">U4</div>
+                    <h4>C-arm readback script</h4>
+                    <p>Closed-loop verbal readback protocol checking orbital and cranio-caudal gantry angles.</p>
+                  </div>
+                  <div class="interlock-cell reveal reveal-delay-4">
+                    <div class="interlock-code">U5</div>
+                    <h4>Depth boundary alarm</h4>
+                    <p>Medial calyceal wall proximity telemetry during simulated needle advancement.</p>
+                  </div>
                 </div>
               </div>
             </section>
 
-            <section id="landing-capabilities" class="landing-band">
-              <div class="landing-band-header">
-                <h2>Interactive Multi-Tenant Physician Vaults (Sandbox)</h2>
-                <p>Each physician account maintains strict HIPAA § 164.502 case isolation. Launch a demo profile to explore isolated surgical vaults.</p>
-              </div>
-              <div class="landing-doctors-grid">
-                <div class="landing-doctor-card">
-                  <div class="landing-doc-top">
-                    <div class="landing-doc-avatar" style="background: #0284c7;">EC</div>
-                    <div>
-                      <div class="landing-doc-name">Dr. Elena Chen, MD, FACS</div>
-                      <div class="landing-doc-title">Chief of Endourology &amp; MIS</div>
-                    </div>
-                    <span class="state-badge state-ready">CHIEF_SURGEON</span>
-                  </div>
-                  <p class="landing-doc-scope">Institutional oversight access, Pareto workbench, and differential-privacy FL coordinator audit.</p>
-                  <button type="button" class="btn btn-primary btn-sm" data-demo-username="elena.chen">Launch Dr. Chen Vault</button>
-                </div>
+            <!-- ACT V: Validation Status & What AcuCalyx Does Not Do -->
+            <section id="landing-limits" class="limits-band tinted-band">
+              <div
+                class="ambient-wash"
+                aria-hidden="true"
+                style="width: 420px; height: 420px; bottom: -140px; left: -90px; background: rgba(13, 110, 110, 0.09);"
+              ></div>
+              <div class="landing-container">
+                <p class="section-intro-label reveal">Transparency &amp; boundaries</p>
+                <h2 class="scrolly-title reveal reveal-delay-1">Validation status and explicit system limits.</h2>
 
-                <div class="landing-doctor-card">
-                  <div class="landing-doc-top">
-                    <div class="landing-doc-avatar" style="background: #047857;">MR</div>
-                    <div>
-                      <div class="landing-doc-name">Dr. Marcus Ramirez, MD</div>
-                      <div class="landing-doc-title">Attending Interventional Urologist</div>
+                <div class="limits-grid">
+                  <div class="limits-panel panel-valid fx-card reveal">
+                    <div class="limits-panel-head">
+                      <h3>Current validation status</h3>
+                      <span class="clinical-state state-caution-light">PHANTOM VALIDATED</span>
                     </div>
-                    <span class="state-badge">ATTENDING</span>
+                    <ul class="limits-list">
+                      <li>Verified across <strong>459 automated unit, property, golden, integration, and browser tests</strong> on synthetic anthropomorphic CT phantoms.</li>
+                      <li>Deterministic voxel-to-LPS coordinate transforms, signed-distance clearance math, and fail-closed <code>NO_PLAN_*</code> states tested in CI.</li>
+                      <li><strong>Pending:</strong> Multi-reader clinical validation on de-identified real human CT urography cohorts and physical 3D-printed phantom puncture trials.</li>
+                      <li><strong>In progress:</strong> Full DICOM PS 3.15 attribute confidentiality profile coverage during local archive upload.</li>
+                    </ul>
                   </div>
-                  <p class="landing-doc-scope">Isolated attending patient vault with full preoperative rehearsal, fluoroscopy transfer card, and sign-off.</p>
-                  <button type="button" class="btn btn-primary btn-sm" data-demo-username="marcus.ramirez">Launch Dr. Ramirez Vault</button>
-                </div>
 
-                <div class="landing-doctor-card">
-                  <div class="landing-doc-top">
-                    <div class="landing-doc-avatar" style="background: #7c3aed;">SJ</div>
-                    <div>
-                      <div class="landing-doc-name">Dr. Sarah Jenkins, MD</div>
-                      <div class="landing-doc-title">Endourology &amp; Robotics Fellow</div>
+                  <div class="limits-panel panel-limits fx-card reveal reveal-delay-1">
+                    <div class="limits-panel-head">
+                      <h3>What AcuCalyx does not do</h3>
+                      <span class="clinical-state state-reject-light">OUT OF SCOPE</span>
                     </div>
-                    <span class="state-badge">FELLOW</span>
+                    <ul class="limits-list not-list">
+                      <li><strong>Not cleared or approved by the FDA</strong>—investigational research prototype not intended for diagnostic or clinical decision-making on patients.</li>
+                      <li><strong>No real-time intraoperative navigation</strong>—does not track live surgical needles, compensate for real-time tissue deformation, or drive robotic hardware.</li>
+                      <li><strong>No mineral composition diagnosis</strong>—reports Hounsfield radiodensity distributions only and never claims chemical stone composition.</li>
+                      <li><strong>No autonomous path selection</strong>—presents multi-tract trade-offs or halts fail-closed; never overrides surgical or radiological judgment.</li>
+                    </ul>
                   </div>
-                  <p class="landing-doc-scope">Scoped fellowship rehearsal partition for endoscopic calyx reachability and phantom calibration cases.</p>
-                  <button type="button" class="btn btn-primary btn-sm" data-demo-username="sarah.jenkins">Launch Dr. Jenkins Vault</button>
                 </div>
               </div>
             </section>
 
-            <section id="landing-safety" class="landing-band">
-              <div class="landing-band-header">
-                <h2>IEC 62366-1 Safety Interlocks (U1–U5)</h2>
-                <p>Built-in procedural safeguards designed to prevent laterality, frame, and depth-perception errors.</p>
-              </div>
-              <div class="landing-interlocks-grid">
-                <div class="landing-interlock-item"><strong>U1 • Laterality Gate</strong><span>Two-step attending verification against splenic/hepatic CT landmarks.</span></div>
-                <div class="landing-interlock-item"><strong>U2 • Operative Pose Transform</strong><span>Explicit HFS CT to Prone / Flank / Supine Valdivia coordinate confirmation.</span></div>
-                <div class="landing-interlock-item"><strong>U3 • Hazard &amp; Uncertainty</strong><span>Continuous colon, pleural, and vascular margins with Monte Carlo bounds.</span></div>
-                <div class="landing-interlock-item"><strong>U4 • C-Arm Readback Card</strong><span>4-step closed-loop technologist script with gantry transposition detection.</span></div>
-                <div class="landing-interlock-item"><strong>U5 • Depth Boundary Alarm</strong><span>Live medial-wall clearance telemetry during simulated needle advancement.</span></div>
+            <!-- ACT VI: Demo Personas -->
+            <section id="landing-capabilities" class="vaults-band tinted-band">
+              <div
+                class="ambient-wash"
+                aria-hidden="true"
+                style="width: 480px; height: 480px; top: -140px; right: -100px; background: rgba(184, 130, 58, 0.09);"
+              ></div>
+              <div class="landing-container">
+                <div class="vaults-top reveal">
+                  <div>
+                    <p class="section-intro-label">Interactive sandbox</p>
+                    <h2 class="vaults-title">Explore the workstation with demo personas.</h2>
+                  </div>
+                  <span class="isolation-note">Per-physician case isolation (demo)</span>
+                </div>
+
+                <div class="landing-doctors-grid">
+                  <div class="vault-card fx-card reveal">
+                    <div>
+                      <div class="vault-card-top">
+                        <div class="vault-monogram">EC</div>
+                        <span class="persona-badge">Demo persona · Chief surgeon</span>
+                      </div>
+                      <div class="vault-name">Dr. Elena Chen, MD</div>
+                      <div class="vault-title">Fictional endourology service lead</div>
+                      <p class="vault-scope">
+                        Demonstrates cross-service case review, Pareto candidate matrix inspection, and differential-privacy federated learning simulation controls.
+                      </p>
+                    </div>
+                    <button type="button" class="landing-btn landing-btn-outline" data-demo-username="elena.chen">
+                      Open Dr. Chen demo <span class="arrow">&rarr;</span>
+                    </button>
+                  </div>
+
+                  <div class="vault-card fx-card reveal reveal-delay-1">
+                    <div>
+                      <div class="vault-card-top">
+                        <div class="vault-monogram">MR</div>
+                        <span class="persona-badge">Demo persona · Attending</span>
+                      </div>
+                      <div class="vault-name">Dr. Marcus Ramirez, MD</div>
+                      <div class="vault-title">Fictional attending urologist</div>
+                      <p class="vault-scope">
+                        Demonstrates an isolated single-physician case list with 3D rehearsal, C-arm fluoroscopy angle presets, and preoperative PDF export.
+                      </p>
+                    </div>
+                    <button type="button" class="landing-btn landing-btn-outline" data-demo-username="marcus.ramirez">
+                      Open Dr. Ramirez demo <span class="arrow">&rarr;</span>
+                    </button>
+                  </div>
+
+                  <div class="vault-card fx-card reveal reveal-delay-2">
+                    <div>
+                      <div class="vault-card-top">
+                        <div class="vault-monogram">SJ</div>
+                        <span class="persona-badge">Demo persona · Fellow</span>
+                      </div>
+                      <div class="vault-name">Dr. Sarah Jenkins, MD</div>
+                      <div class="vault-title">Fictional endourology fellow</div>
+                      <p class="vault-scope">
+                        Demonstrates scoped fellowship access for flexible nephroscope calyceal reachability simulation and synthetic phantom calibration cases.
+                      </p>
+                    </div>
+                    <button type="button" class="landing-btn landing-btn-outline" data-demo-username="sarah.jenkins">
+                      Open Dr. Jenkins demo <span class="arrow">&rarr;</span>
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
 
             <footer class="landing-footer">
-              <strong>CLINICAL ADVISORY NOTICE:</strong> AcuCalyx™ is a preoperative planning and educational rehearsal tool under FDA Clinical Decision Support boundaries. It is not intended for real-time intraoperative navigation or autonomous surgical guidance.
+              <div class="landing-container">
+                <div class="footer-inner">
+                  <p class="footer-notice">
+                    <strong>Investigational research prototype. Not cleared or approved by the FDA.</strong> AcuCalyx is developed for computational geometry research and educational simulation only, and must not be used to guide patient care.
+                  </p>
+                  <div class="footer-links">
+                    <a href="https://github.com/theo-73/AcuCalyx" target="_blank" rel="noopener noreferrer">GitHub</a>
+                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation</a>
+                    <span>Self-hosted air-gapped assets</span>
+                  </div>
+                </div>
+              </div>
             </footer>
           </div>
         </section>
