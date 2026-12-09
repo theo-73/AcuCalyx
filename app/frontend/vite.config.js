@@ -8,14 +8,14 @@ function copyRuntimeAssetsPlugin() {
     closeBundle() {
       const rootDir = path.resolve('.');
       const distDir = path.resolve(rootDir, 'dist');
-      for (const file of ['style.css', 'layout-manager.js', 'clinical-cockpit.js', 'portal.js']) {
+      for (const file of ['style.css', 'landing.css', 'layout-manager.js', 'clinical-cockpit.js', 'portal.js']) {
         const src = path.join(rootDir, file);
         const dest = path.join(distDir, file);
         if (fs.existsSync(src)) {
           fs.copyFileSync(src, dest);
         }
       }
-      for (const dirName of ['vendor', 'fonts']) {
+      for (const dirName of ['vendor', 'fonts', 'assets']) {
         const dirSrc = path.join(rootDir, dirName);
         const dirDest = path.join(distDir, dirName);
         if (fs.existsSync(dirSrc)) {
