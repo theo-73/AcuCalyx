@@ -10,9 +10,11 @@ Defines strict request/response models for:
 - Clinician overrides and auditable decision logging
 """
 
+from datetime import date, datetime
 from enum import Enum
+import re
 from typing import Any, Dict, List, Literal, Optional, Tuple
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class CaseState(str, Enum):
@@ -168,6 +170,28 @@ class CaseUpdateRequest(BaseModel):
         if v is None:
             return None
         return str(v).strip()
+
+    @field_validator("scheduled_procedure_date")
+    @classmethod
+    def validate_scheduled_procedure_date(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            date.fromisoformat(v)
+            return v
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T.+", v):
+            iso_str = f"{v[:-1]}+00:00" if v.endswith("Z") else v
+            datetime.fromisoformat(iso_str)
+            return v
+        raise ValueError(
+            "scheduled_procedure_date must be a valid ISO-8601 date (YYYY-MM-DD) or datetime."
+        )
+
+    @model_validator(mode="after")
+    def reject_null_target_side(self) -> "CaseUpdateRequest":
+        if "target_side" in self.model_fields_set and self.target_side is None:
+            raise ValueError("target_side cannot be null or empty when provided.")
+        return self
 
 
 class PlanGenerationRequest(BaseModel):

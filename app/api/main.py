@@ -12,6 +12,7 @@ Implements Step 16 of AcuCalyx v2.1:
 """
 
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import io
 import json
@@ -77,10 +78,26 @@ FRONTEND_DIR.mkdir(parents=True, exist_ok=True)
 
 _IS_PRODUCTION = os.getenv("ACUCALYX_ENV") == "production"
 
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Initializes runtime storage directories on startup and clears cached volumes on shutdown."""
+    CASES_DIR.mkdir(parents=True, exist_ok=True)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    logger.info("AcuCalyx API startup complete (cases_dir=%s)", CASES_DIR)
+    try:
+        yield
+    finally:
+        with _ACTIVE_VOLUMES_LOCK:
+            _ACTIVE_VOLUMES.clear()
+        logger.info("AcuCalyx API shutdown complete; cleared active volume cache.")
+
+
 app = FastAPI(
     title="AcuCalyx™ Clinical Decision Support API",
     version="2.1.0",
     description="Computational Planning and Virtual Fluoroscopy Simulator for Percutaneous Nephrolithotomy (PCNL)",
+    lifespan=lifespan,
     docs_url=None if _IS_PRODUCTION else "/docs",
     redoc_url=None if _IS_PRODUCTION else "/redoc",
     openapi_url=None if _IS_PRODUCTION else "/openapi.json",
@@ -177,6 +194,12 @@ def set_cached_volume(case_id: str, vol: np.ndarray, spatial: Any) -> None:
                 evicted_id, _ = _ACTIVE_VOLUMES.popitem(last=False)
                 logger.info(f"LRU Cache Eviction: Cleared volume memory for case {evicted_id}")
         _ACTIVE_VOLUMES[case_id] = {"volume": vol, "spatial": spatial}
+
+
+def evict_cached_volume(case_id: str) -> None:
+    """Removes a case's volume from the in-memory LRU cache if present."""
+    with _ACTIVE_VOLUMES_LOCK:
+        _ACTIVE_VOLUMES.pop(case_id, None)
 
 
 
@@ -630,7 +653,9 @@ def update_case_metadata(
         old_side = (meta.get("target_side") or "left").lower()
         target_side_changed = "target_side" in updates and updates["target_side"] is not None and updates["target_side"] != old_side
 
+        field_changes: Dict[str, Dict[str, Any]] = {}
         for field, val in updates.items():
+            field_changes[field] = {"from": meta.get(field), "to": val}
             meta[field] = val
 
         if target_side_changed:
@@ -652,6 +677,7 @@ def update_case_metadata(
             "CASE_METADATA_UPDATED",
             {
                 "updated_fields": sorted(updates.keys()),
+                "field_changes": field_changes,
                 "target_side_changed": target_side_changed,
                 "doctor_id": current_doctor.doctor_id,
             },
@@ -678,9 +704,7 @@ def delete_case_record(
         if not case_dir.exists():
             raise HTTPException(status_code=404, detail=f"Case '{case_id}' not found.")
 
-        with _ACTIVE_VOLUMES_LOCK:
-            _ACTIVE_VOLUMES.pop(case_id, None)
-
+        evict_cached_volume(case_id)
         shutil.rmtree(case_dir)
 
     logger.info(f"Case '{case_id}' deleted by {current_doctor.full_name} ({current_doctor.doctor_id})")
