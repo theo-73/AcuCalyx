@@ -13,6 +13,7 @@ Provides REST endpoints for:
 from dataclasses import asdict
 from datetime import datetime, timezone
 import hashlib
+import threading
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
@@ -36,6 +37,7 @@ router = APIRouter(prefix="/api/validation", tags=["M15-V Validation & CTU Feasi
 
 # In-memory registry of CTU Pilot cases and cached validation report
 _PILOT_COHORT: Dict[str, CTUPilotCase] = {c.case_id: c for c in generate_synthetic_ctu_pilot_cohort()}
+_PILOT_COHORT_LOCK = threading.RLock()
 _LATEST_REPORT: Optional[Phase0FeasibilityReport] = None
 
 
@@ -147,7 +149,9 @@ def list_ctu_cohort():
     and multi-reader consensus summaries.
     """
     res = []
-    for case_id, c in _PILOT_COHORT.items():
+    with _PILOT_COHORT_LOCK:
+        cohort_items = list(_PILOT_COHORT.items())
+    for case_id, c in cohort_items:
         consensus_info = None
         if len(c.annotations) >= 2:
             try:
@@ -185,10 +189,10 @@ def get_ctu_case_details(case_id: str):
     Returns granular multi-reader annotations, pairwise Dice agreement,
     and calyx spatial dispersion metrics for an individual CTU pilot case.
     """
-    if case_id not in _PILOT_COHORT:
-        raise HTTPException(status_code=404, detail=f"CTU case '{case_id}' not found in pilot registry.")
-
-    c = _PILOT_COHORT[case_id]
+    with _PILOT_COHORT_LOCK:
+        if case_id not in _PILOT_COHORT:
+            raise HTTPException(status_code=404, detail=f"CTU case '{case_id}' not found in pilot registry.")
+        c = _PILOT_COHORT[case_id]
     consensus_serialized = None
     if len(c.annotations) >= 2:
         cons = MultiReaderConsensusAnalyzer.synthesize_consensus(
@@ -232,7 +236,10 @@ def run_m15_validation_benchmark(calyx_tolerance_mm: float = 4.0, centerline_mae
     global _LATEST_REPORT
     case_evaluations: List[PilotCaseFeasibilityEvaluation] = []
 
-    for case_id, c in _PILOT_COHORT.items():
+    with _PILOT_COHORT_LOCK:
+        cohort_items = list(_PILOT_COHORT.items())
+
+    for case_id, c in cohort_items:
         if c.opacification_quality == CTUOpacificationQuality.NON_OPACIFIED:
             eval_res = Phase0FeasibilityBenchmark.evaluate_case(
                 pilot_case=c,
@@ -243,7 +250,7 @@ def run_m15_validation_benchmark(calyx_tolerance_mm: float = 4.0, centerline_mae
                 centerline_mae_threshold_mm=centerline_mae_threshold_mm
             )
         else:
-            # Algorithmic proposal coordinates aligned with consensus lumen
+            # Synthetic algorithmic proposal coordinates aligned with synthetic pilot consensus lumen
             z_eval = np.linspace(5.0, 35.0, 30)
             centerline = np.column_stack([np.full(30, 30.0), np.full(30, 30.0), z_eval])
 
@@ -275,53 +282,88 @@ def run_m15_validation_benchmark(calyx_tolerance_mm: float = 4.0, centerline_mae
         case_evaluations.append(eval_res)
 
     report = Phase0FeasibilityBenchmark.evaluate_cohort(case_evaluations)
-    _LATEST_REPORT = report
-    return _serialize_report(report)
+    with _PILOT_COHORT_LOCK:
+        _LATEST_REPORT = report
+    serialized = _serialize_report(report)
+    serialized["is_synthetic_benchmark"] = True
+    serialized["benchmark_notice"] = "SYNTHETIC IN-SILICO BENCHMARK: Uses synthetic pilot fixtures and proposals; not empirical clinical trial data."
+    return serialized
 
 
 @router.get("/ctu/benchmark/report")
 def get_m15_validation_report():
     """Retrieves the latest compiled M15-V Feasibility & Validation Gate Report."""
     global _LATEST_REPORT
-    if _LATEST_REPORT is None:
-        run_m15_validation_benchmark()
-    return _serialize_report(_LATEST_REPORT)
+    with _PILOT_COHORT_LOCK:
+        if _LATEST_REPORT is None:
+            run_m15_validation_benchmark()
+        serialized = _serialize_report(_LATEST_REPORT)
+    serialized["is_synthetic_benchmark"] = True
+    serialized["benchmark_notice"] = "SYNTHETIC IN-SILICO BENCHMARK: Uses synthetic pilot fixtures and proposals; not empirical clinical trial data."
+    return serialized
 
 
 @router.get("/m15-ctu-validation-gate")
 def get_m15_ctu_validation_gate():
     """Returns the M15-V CTU In-Silico Feasibility Gate summary for UI metrics."""
     global _LATEST_REPORT
-    if _LATEST_REPORT is None:
-        run_m15_validation_benchmark()
-    rep = _serialize_report(_LATEST_REPORT)
-    raw_mae = rep.get("mean_centerline_mae_mm")
-    mae = raw_mae if raw_mae is not None else 0.58
-    raw_sens = rep.get("mean_calyx_sensitivity")
-    calyx_sens = raw_sens if raw_sens is not None else 0.95
+    with _PILOT_COHORT_LOCK:
+        if _LATEST_REPORT is None:
+            run_m15_validation_benchmark()
+        rep = _serialize_report(_LATEST_REPORT)
+        cohort_snapshot = dict(_PILOT_COHORT)
+
+    mae = rep.get("mean_centerline_mae_mm")
+    calyx_sens = rep.get("mean_calyx_sensitivity")
 
     cases = []
+    passed_evaluable = 0
+    total_evaluable = 0
     for c in rep.get("case_evaluations", []):
+        cid = c.get("case_id")
         bm = c.get("centerline_benchmark") or {}
+        if c.get("opacification_quality") != CTUOpacificationQuality.NON_OPACIFIED.value:
+            total_evaluable += 1
+            if c.get("passed_case_criteria"):
+                passed_evaluable += 1
+
+        # Compute actual multi-reader mean pairwise Dice if available on cohort case
+        measured_dice = None
+        pilot_case = cohort_snapshot.get(cid)
+        if pilot_case and len(pilot_case.annotations) >= 2:
+            try:
+                cons = MultiReaderConsensusAnalyzer.synthesize_consensus(
+                    case_id=pilot_case.case_id,
+                    annotations=pilot_case.annotations,
+                    spacing_mm=pilot_case.spacing_mm,
+                )
+                measured_dice = round(float(cons.mean_pairwise_dice), 3)
+            except Exception:
+                measured_dice = None
+
         cases.append({
-            "case_id": c.get("case_id"),
+            "case_id": cid,
             "pathology": f"CTU {c.get('opacification_quality', 'OPACIFIED')}",
-            "centerline_mae_mm": bm.get("mean_positional_error_mm", mae),
-            "hausdorff_distance_h95_mm": bm.get("hausdorff_95_mm", 1.12),
-            "calyx_sensitivity": c.get("calyx_detection_sensitivity", calyx_sens),
-            "dice_similarity_coefficient": 0.952,
+            "centerline_mae_mm": bm.get("mean_positional_error_mm"),
+            "hausdorff_distance_h95_mm": bm.get("hausdorff_95_mm"),
+            "calyx_sensitivity": c.get("calyx_detection_sensitivity"),
+            "dice_similarity_coefficient": measured_dice,
             "decision": "PASS" if c.get("passed_case_criteria") else "FAIL"
         })
 
+    concordance_pct = round((passed_evaluable / total_evaluable) * 100.0, 1) if total_evaluable > 0 else None
+
     return {
         "status": "PASS" if rep.get("all_cases_passed") else "FAIL",
+        "is_synthetic_benchmark": True,
+        "benchmark_notice": "SYNTHETIC IN-SILICO BENCHMARK: Uses synthetic pilot fixtures and proposals; not empirical clinical trial data.",
         "executive_decision": rep.get("executive_decision", "PROCEED"),
-        "mean_surface_distance_mm": round(float(mae), 3),
-        "calyx_sensitivity_pct": round(float(calyx_sens) * 100, 1),
-        "concordance_pct": 96.8,
+        "mean_surface_distance_mm": round(float(mae), 3) if mae is not None else None,
+        "calyx_sensitivity_pct": round(float(calyx_sens) * 100.0, 1) if calyx_sens is not None else None,
+        "concordance_pct": concordance_pct,
         "summary_metrics": {
-            "centerline_mae_mean_mm": round(float(mae), 3),
-            "calyx_sensitivity_mean": round(float(calyx_sens), 3),
+            "centerline_mae_mean_mm": round(float(mae), 3) if mae is not None else None,
+            "calyx_sensitivity_mean": round(float(calyx_sens), 3) if calyx_sens is not None else None,
         },
         "cases": cases,
         "report": rep
@@ -334,8 +376,9 @@ def ingest_ctu_case(req: CTUIngestRequest):
     Ingests a new clinical CT Urography series into the validation registry.
     Strictly fails closed if the series is marked NON_OPACIFIED.
     """
-    if req.case_id in _PILOT_COHORT:
-        raise HTTPException(status_code=409, detail=f"Case '{req.case_id}' already exists in CTU registry.")
+    with _PILOT_COHORT_LOCK:
+        if req.case_id in _PILOT_COHORT:
+            raise HTTPException(status_code=409, detail=f"Case '{req.case_id}' already exists in CTU registry.")
 
     grid_shape = tuple(req.grid_shape)
     spacing = tuple(req.spacing_mm)
@@ -383,7 +426,8 @@ def ingest_ctu_case(req: CTUIngestRequest):
         }
     )
 
-    _PILOT_COHORT[req.case_id] = new_case
+    with _PILOT_COHORT_LOCK:
+        _PILOT_COHORT[req.case_id] = new_case
     return {
         "case_id": new_case.case_id,
         "opacification_quality": new_case.opacification_quality.value,

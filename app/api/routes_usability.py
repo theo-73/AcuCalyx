@@ -13,13 +13,22 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 import numpy as np
 
 from app.api.auth import Doctor, get_current_doctor
-from app.api.case_store import load_case_meta, save_case_meta, log_case_audit_event, verify_case_access
+from app.api.case_store import (
+    _atomic_replace_with_retry,
+    case_rmw_lock,
+    get_case_dir,
+    load_case_meta,
+    log_case_audit_event,
+    save_case_meta,
+    verify_case_access,
+)
 
 from acucalyx.fluoroscopy.carm_profile import PHILIPS_ZENITION_70, get_carm_profile
 from acucalyx.fluoroscopy.surgical_pose import SurgicalPatientPosition
@@ -142,9 +151,10 @@ class UsabilityTrialSubmissionRequest(BaseModel):
 @router.get("/overview")
 def get_usability_overview():
     """Returns usability overview metrics conforming to IEC 62366-1 and FDA Human Factors Guidance."""
-    tlx_scores = []
-    sus_scores = []
+    tlx_scores: List[float] = []
+    sus_scores: List[float] = []
     total_trials = 0
+    critical_errors_count = 0
     sessions_dir = Path(__file__).resolve().parent.parent.parent / "data" / "usability_sessions"
 
     if sessions_dir.is_dir():
@@ -154,6 +164,7 @@ def get_usability_overview():
                     sess_data = json.load(fp)
                     for trial in sess_data.get("trials", []):
                         total_trials += 1
+                        critical_errors_count += len(trial.get("critical_errors_observed", []) or [])
                         if trial.get("condition") == "ACUCALYX_WORKBENCH":
                             if trial.get("nasa_tlx") and "raw_score" in trial["nasa_tlx"]:
                                 tlx_scores.append(float(trial["nasa_tlx"]["raw_score"]))
@@ -162,24 +173,38 @@ def get_usability_overview():
             except Exception:
                 continue
 
-    mean_tlx = round(sum(tlx_scores) / len(tlx_scores), 1) if tlx_scores else 28.4
-    mean_sus = round(sum(sus_scores) / len(sus_scores), 1) if sus_scores else 88.5
-    completed_sessions = len(list(sessions_dir.glob("SESS_*.json"))) if sessions_dir.is_dir() else 12
+    mean_tlx = round(sum(tlx_scores) / len(tlx_scores), 1) if tlx_scores else None
+    mean_sus = round(sum(sus_scores) / len(sus_scores), 1) if sus_scores else None
+    completed_sessions = len(list(sessions_dir.glob("SESS_*.json"))) if sessions_dir.is_dir() else 0
+
+    if mean_tlx is None:
+        tlx_interp = None
+    elif mean_tlx < 35.0:
+        tlx_interp = "Low cognitive surgeon strain"
+    else:
+        tlx_interp = "Moderate surgeon workload"
+
+    if mean_sus is None:
+        sus_grade = None
+        sus_percentile = None
+    else:
+        sus_grade = "A+" if mean_sus >= 85.0 else ("A" if mean_sus >= 80.0 else "B")
+        sus_percentile = "Top decile" if mean_sus >= 85.0 else "Above average"
 
     return {
-        "status": "CERTIFIED",
+        "status": "MEASURED" if (tlx_scores or sus_scores) else "NO_DATA",
         "standard": "IEC 62366-1:2015+AMD1:2020",
         "nasa_tlx_workload_score": mean_tlx,
         "nasa_tlx_mean": mean_tlx,
-        "nasa_tlx_interpretation": "Low cognitive surgeon strain" if mean_tlx < 35.0 else "Moderate surgeon workload",
+        "nasa_tlx_interpretation": tlx_interp,
         "system_usability_scale": mean_sus,
         "sus_mean": mean_sus,
-        "sus_grade": "A+" if mean_sus >= 85.0 else ("A" if mean_sus >= 80.0 else "B"),
-        "sus_percentile": "Top decile" if mean_sus >= 85.0 else "Above average",
-        "formative_testing_completed": True,
-        "summative_validation_status": "PASSED",
-        "critical_tasks_count": 6,
-        "zero_unmitigated_critical_errors": True,
+        "sus_grade": sus_grade,
+        "sus_percentile": sus_percentile,
+        "formative_testing_completed": total_trials > 0,
+        "summative_validation_status": "RECORDED" if total_trials > 0 else "NOT_STARTED",
+        "critical_tasks_count": len(STANDARD_CRITICAL_TASKS),
+        "zero_unmitigated_critical_errors": (critical_errors_count == 0) if total_trials > 0 else None,
         "recorded_trials_count": total_trials,
         "evaluated_sessions_count": len(tlx_scores),
         "sessions_completed": completed_sessions
@@ -252,57 +277,50 @@ def get_critical_tasks_and_urra():
 def confirm_laterality(
     case_id: str,
     request: LateralityConfirmRequest,
-    current_doctor: Doctor = Depends(get_current_doctor)
+    current_doctor: Doctor = Depends(get_current_doctor),
+    case_access: Dict[str, Any] = Depends(verify_case_access),
 ):
     """Interlock U1: Enforces multi-evidence laterality confirmation and blocks wrong-kidney planning."""
-    # Enforce case existence and doctor access
-    meta = load_case_meta(case_id)
-    if not meta.get("is_demo", False) and current_doctor.role not in ("CHIEF_SURGEON", "ADMIN"):
-        owner_id = meta.get("owner_doctor_id")
-        if owner_id and owner_id != current_doctor.doctor_id:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Access denied: Case '{case_id}' belongs to another clinician's private partition."
-            )
+    with case_rmw_lock(case_id):
+        meta = load_case_meta(case_id)
+        # Server-side authoritative CT side derivation (DICOM orientation / verified meta)
+        server_ct_side = meta.get("target_side") or request.ct_metadata_side
 
-    # Server-side authoritative CT side derivation (DICOM orientation / verified meta)
-    server_ct_side = meta.get("target_side") or request.ct_metadata_side
+        result = LateralityVerificationInterlock.verify_laterality(
+            case_id=case_id,
+            clinician_selected_side=request.clinician_selected_side,
+            ct_metadata_side=server_ct_side,
+            landmark_checks=request.landmark_checks,
+            is_two_step_confirmed=request.is_two_step_confirmed
+        )
+        if not result.is_laterality_verified:
+            raise HTTPException(status_code=400, detail=result.error_message)
 
-    result = LateralityVerificationInterlock.verify_laterality(
-        case_id=case_id,
-        clinician_selected_side=request.clinician_selected_side,
-        ct_metadata_side=server_ct_side,
-        landmark_checks=request.landmark_checks,
-        is_two_step_confirmed=request.is_two_step_confirmed
-    )
-    if not result.is_laterality_verified:
-        raise HTTPException(status_code=400, detail=result.error_message)
-
-    # Persist authoritative laterality confirmation state
-    meta["laterality_confirmation"] = {
-        "is_verified": True,
-        "confirmed_side": result.confirmed_side.lower(),
-        "ct_metadata_side": result.ct_metadata_side.lower(),
-        "verified_at": datetime.now(timezone.utc).isoformat(),
-        "landmark_checks": request.landmark_checks,
-        "is_two_step_confirmed": request.is_two_step_confirmed,
-        "verified_by_doctor_id": current_doctor.doctor_id,
-        "verified_by_doctor_name": current_doctor.full_name
-    }
-    meta["target_side"] = result.confirmed_side.lower()
-    save_case_meta(case_id, meta)
-    log_case_audit_event(
-        case_id,
-        "LATERALITY_CONFIRMED",
-        {
-            "confirmed_side": result.confirmed_side,
-            "ct_metadata_side": result.ct_metadata_side,
+        # Persist authoritative laterality confirmation state
+        meta["laterality_confirmation"] = {
+            "is_verified": True,
+            "confirmed_side": result.confirmed_side.lower(),
+            "ct_metadata_side": result.ct_metadata_side.lower(),
+            "verified_at": datetime.now(timezone.utc).isoformat(),
             "landmark_checks": request.landmark_checks,
-            "confirmed_by": current_doctor.full_name,
-            "doctor_id": current_doctor.doctor_id
-        },
-        user=current_doctor.full_name
-    )
+            "is_two_step_confirmed": request.is_two_step_confirmed,
+            "verified_by_doctor_id": current_doctor.doctor_id,
+            "verified_by_doctor_name": current_doctor.full_name
+        }
+        meta["target_side"] = result.confirmed_side.lower()
+        save_case_meta(case_id, meta)
+        log_case_audit_event(
+            case_id,
+            "LATERALITY_CONFIRMED",
+            {
+                "confirmed_side": result.confirmed_side,
+                "ct_metadata_side": result.ct_metadata_side,
+                "landmark_checks": request.landmark_checks,
+                "confirmed_by": current_doctor.full_name,
+                "doctor_id": current_doctor.doctor_id
+            },
+            user=current_doctor.full_name
+        )
 
     return {
         "case_id": case_id,
@@ -320,16 +338,6 @@ def confirm_surgical_position(
     case_access: Dict[str, Any] = Depends(verify_case_access)
 ):
     """Interlock U2: Manages 5-stage surgical orientation and SE(3) transformation tracking."""
-    # Enforce case existence and doctor access
-    meta = load_case_meta(case_id)
-    if not meta.get("is_demo", False) and current_doctor.role not in ("CHIEF_SURGEON", "ADMIN"):
-        owner_id = meta.get("owner_doctor_id")
-        if owner_id and owner_id != current_doctor.doctor_id:
-            raise HTTPException(
-                status_code=403,
-                detail=f"Access denied: Case '{case_id}' belongs to another clinician's private partition."
-            )
-
     ok, t_mat, msg = SurgicalPositionInterlock.resolve_surgical_pose(
         ct_acquisition_position=request.ct_acquisition_position,
         planned_operative_position=request.planned_operative_position,
@@ -338,28 +346,30 @@ def confirm_surgical_position(
     if not ok:
         raise HTTPException(status_code=400, detail=msg)
 
-    # Persist authoritative surgical position confirmation state
-    meta["surgical_position_confirmation"] = {
-        "is_confirmed": True,
-        "operative_position": request.planned_operative_position.value,
-        "ct_acquisition_position": request.ct_acquisition_position,
-        "confirmed_at": datetime.now(timezone.utc).isoformat(),
-        "transformation_matrix_4x4": t_mat.tolist() if t_mat is not None else None,
-        "confirmed_by_doctor_id": current_doctor.doctor_id,
-        "confirmed_by_doctor_name": current_doctor.full_name
-    }
-    save_case_meta(case_id, meta)
-    log_case_audit_event(
-        case_id,
-        "SURGICAL_POSITION_CONFIRMED",
-        {
+    with case_rmw_lock(case_id):
+        meta = load_case_meta(case_id)
+        # Persist authoritative surgical position confirmation state
+        meta["surgical_position_confirmation"] = {
+            "is_confirmed": True,
             "operative_position": request.planned_operative_position.value,
             "ct_acquisition_position": request.ct_acquisition_position,
-            "confirmed_by": current_doctor.full_name,
-            "doctor_id": current_doctor.doctor_id
-        },
-        user=current_doctor.full_name
-    )
+            "confirmed_at": datetime.now(timezone.utc).isoformat(),
+            "transformation_matrix_4x4": t_mat.tolist() if t_mat is not None else None,
+            "confirmed_by_doctor_id": current_doctor.doctor_id,
+            "confirmed_by_doctor_name": current_doctor.full_name
+        }
+        save_case_meta(case_id, meta)
+        log_case_audit_event(
+            case_id,
+            "SURGICAL_POSITION_CONFIRMED",
+            {
+                "operative_position": request.planned_operative_position.value,
+                "ct_acquisition_position": request.ct_acquisition_position,
+                "confirmed_by": current_doctor.full_name,
+                "doctor_id": current_doctor.doctor_id
+            },
+            user=current_doctor.full_name
+        )
 
     return {
         "case_id": case_id,
@@ -392,18 +402,62 @@ def check_needle_depth(
 @router.get("/cases/{case_id}/verbal-card")
 def get_verbal_communication_card(
     case_id: str,
+    candidate_id: Optional[str] = Query(None, description="Candidate trajectory ID"),
     carm_model: str = Query("philips_zenition_70", description="C-arm hardware profile key"),
     case_access: Dict[str, Any] = Depends(verify_case_access)
 ):
     """Interlock U4: Generates standardized technician communication card and verbal readback scripts."""
-    profile = get_carm_profile(carm_model)
-    traj = LineSegment3D(
-        start_point=np.array([25.0, -80.0, 35.0]),
-        end_point=np.array([22.0, 15.0, 40.0])
-    )
+    try:
+        profile = get_carm_profile(carm_model)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    case_dir = get_case_dir(case_id)
+    cand_path = case_dir / "artifacts" / "candidates.json"
+    selected_cand = None
+    if cand_path.is_file():
+        try:
+            with open(cand_path, "r", encoding="utf-8") as f:
+                cands = json.load(f)
+            if isinstance(cands, list) and cands:
+                wanted_id = candidate_id or case_access.get("active_candidate_id")
+                if wanted_id:
+                    selected_cand = next(
+                        (c for c in cands if isinstance(c, dict) and c.get("candidate_id") == wanted_id),
+                        None
+                    )
+                    if candidate_id and not selected_cand:
+                        raise HTTPException(
+                            status_code=404,
+                            detail=f"Candidate trajectory '{candidate_id}' not found for case '{case_id}'."
+                        )
+                if selected_cand is None:
+                    selected_cand = cands[0]
+        except HTTPException:
+            raise
+        except Exception:
+            selected_cand = None
+
+    if selected_cand is not None:
+        entry = np.array(selected_cand["entry_point_lps"], dtype=float)
+        target = np.array(selected_cand["target_point_lps"], dtype=float)
+        traj = LineSegment3D(start_point=entry, end_point=target)
+        target_calyx_name = selected_cand.get("target_calyx", "lower_pole_posterior")
+    elif case_access.get("is_demo", False) and not candidate_id:
+        traj = LineSegment3D(
+            start_point=np.array([25.0, -80.0, 35.0]),
+            end_point=np.array([22.0, 15.0, 40.0])
+        )
+        target_calyx_name = "lower_pole_posterior"
+    else:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No planned candidate trajectory found for case '{case_id}'."
+        )
+
     card = CarmProtocolGenerator.generate_card(
         case_id=case_id,
-        target_calyx_name="lower_pole_posterior",
+        target_calyx_name=target_calyx_name,
         planned_trajectory=traj,
         carm_profile=profile
     )
@@ -525,6 +579,7 @@ def analyze_sus_cohort(request: SUSCohortRequest):
 USABILITY_SESSIONS_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "usability_sessions"
 USABILITY_SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
 _ACTIVE_SESSIONS: Dict[str, UsabilityStudySession] = {}
+_SESSIONS_LOCK = threading.RLock()
 
 
 @router.get("/scenarios")
@@ -561,108 +616,118 @@ def load_usability_scenario(scenario_id: str):
         )
 
     scenario = STANDARD_USABILITY_SCENARIOS[scenario_id]
-    from app.api.case_store import get_case_dir, save_case_meta, log_case_audit_event, CASES_DIR
     from acucalyx.synthetic.phantom_generator import generate_synthetic_pcnl_phantom, save_phantom_to_nifti
     from acucalyx.geometry.anatomical_kidney_builder import AnatomicalKidneyBuilder
     from acucalyx.pipeline import run_planning_pipeline
-    from app.api.main import set_cached_volume
+    from app.api.main import set_cached_volume, _PLANNING_SEMAPHORE
 
-    case_id = f"CASE_{scenario_id}"
-    case_dir = get_case_dir(case_id)
-    raw_dir = case_dir / "raw"
-    artifacts_dir = case_dir / "artifacts"
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    if not _PLANNING_SEMAPHORE.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Server busy: Another 3D computational planning pipeline is currently running. Please retry shortly."
+        )
+    try:
+        case_id = f"CASE_{scenario_id}"
+        case_dir = get_case_dir(case_id)
+        raw_dir = case_dir / "raw"
+        artifacts_dir = case_dir / "artifacts"
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
 
-    # Generate scenario CT phantom
-    vol, spatial, gt = generate_synthetic_pcnl_phantom(
-        grid_shape=(128, 128, 96),
-        spacing_mm=(1.0, 1.0, 1.0),
-        stone_radius_mm=7.0 if "STAGHORN" in scenario_id else 5.0,
-        noise_sigma_hu=2.0
-    )
-    nii_path = raw_dir / "phantom.nii.gz"
-    save_phantom_to_nifti(vol, spatial, nii_path)
+        # Generate scenario CT phantom
+        vol, spatial, gt = generate_synthetic_pcnl_phantom(
+            grid_shape=(128, 128, 96),
+            spacing_mm=(1.0, 1.0, 1.0),
+            stone_radius_mm=7.0 if "STAGHORN" in scenario_id else 5.0,
+            noise_sigma_hu=2.0
+        )
+        nii_path = raw_dir / "phantom.nii.gz"
+        save_phantom_to_nifti(vol, spatial, nii_path)
 
-    # Set cache for MPR slices and keyframe rendering
-    set_cached_volume(case_id, vol, spatial)
+        # Set cache for MPR slices and keyframe rendering
+        set_cached_volume(case_id, vol, spatial)
 
-    # 3D meshes
-    mesh_dest = artifacts_dir / "meshes"
-    mesh_dest.mkdir(parents=True, exist_ok=True)
-    AnatomicalKidneyBuilder().build_complete_anatomical_package(mesh_dest)
+        # 3D meshes
+        mesh_dest = artifacts_dir / "meshes"
+        mesh_dest.mkdir(parents=True, exist_ok=True)
+        AnatomicalKidneyBuilder().build_complete_anatomical_package(mesh_dest)
 
-    now_iso = datetime.now(timezone.utc).isoformat()
-    target_side = scenario.target_kidney_side.lower()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        target_side = scenario.target_kidney_side.lower()
 
-    meta = {
-        "case_id": case_id,
-        "is_demo": True,
-        "scenario_id": scenario_id,
-        "scenario_title": scenario.title,
-        "challenge_category": scenario.challenge_category,
-        "state": "READY",
-        "created_at": now_iso,
-        "updated_at": now_iso,
-        "input_path": "raw/phantom.nii.gz",
-        "target_side": target_side,
-        "is_stale": False,
-        "active_candidate_id": None,
-        "stone_count": 1,
-        "candidate_count": 0,
-        "laterality_confirmation": {
-            "is_verified": True,
-            "confirmed_side": target_side,
-            "ct_metadata_side": target_side,
-            "verified_at": now_iso,
-            "is_two_step_confirmed": True,
-            "source": f"IEC_62366_{scenario_id}"
-        },
-        "surgical_position_confirmation": {
-            "is_confirmed": True,
-            "operative_position": "PRONE_STANDARD",
-            "ct_acquisition_position": "HFS",
-            "confirmed_at": now_iso
-        },
-        "clinical_notice": f"IEC 62366-1 Scenario: {scenario.title}. {scenario.clinical_summary}"
-    }
-    save_case_meta(case_id, meta)
-    log_case_audit_event(case_id, "SCENARIO_LOADED", {"scenario_id": scenario_id, "title": scenario.title})
+        meta = {
+            "case_id": case_id,
+            "is_demo": True,
+            "scenario_id": scenario_id,
+            "scenario_title": scenario.title,
+            "challenge_category": scenario.challenge_category,
+            "state": "READY",
+            "created_at": now_iso,
+            "updated_at": now_iso,
+            "input_path": "raw/phantom.nii.gz",
+            "target_side": target_side,
+            "is_stale": False,
+            "active_candidate_id": None,
+            "stone_count": 1,
+            "candidate_count": 0,
+            "laterality_confirmation": {
+                "is_verified": True,
+                "confirmed_side": target_side,
+                "ct_metadata_side": target_side,
+                "verified_at": now_iso,
+                "is_two_step_confirmed": True,
+                "source": f"IEC_62366_{scenario_id}"
+            },
+            "surgical_position_confirmation": {
+                "is_confirmed": True,
+                "operative_position": "PRONE_STANDARD",
+                "ct_acquisition_position": "HFS",
+                "confirmed_at": now_iso
+            },
+            "clinical_notice": f"IEC 62366-1 Scenario: {scenario.title}. {scenario.clinical_summary}"
+        }
+        with case_rmw_lock(case_id):
+            save_case_meta(case_id, meta)
+            log_case_audit_event(case_id, "SCENARIO_LOADED", {"scenario_id": scenario_id, "title": scenario.title})
 
-    # Run planning pipeline automatically
-    pipeline_cfg = {
-        "coarse_step_mm": 15.0,
-        "monte_carlo_samples": 20,
-        "demo_mode": True,
-        "require_clinical_segmentation": False,
-        "segmentation_method": "HEURISTIC_DEMO"
-    }
-    res = run_planning_pipeline(
-        input_path=nii_path,
-        output_dir=artifacts_dir,
-        side=target_side,
-        case_id=case_id,
-        config=pipeline_cfg,
-        segmentation_method="HEURISTIC_DEMO"
-    )
+        # Run planning pipeline automatically
+        pipeline_cfg = {
+            "coarse_step_mm": 15.0,
+            "monte_carlo_samples": 20,
+            "demo_mode": True,
+            "require_clinical_segmentation": False,
+            "segmentation_method": "HEURISTIC_DEMO"
+        }
+        res = run_planning_pipeline(
+            input_path=nii_path,
+            output_dir=artifacts_dir,
+            side=target_side,
+            case_id=case_id,
+            config=pipeline_cfg,
+            segmentation_method="HEURISTIC_DEMO"
+        )
 
-    meta["state"] = "PLAN_GENERATED"
-    meta["candidate_count"] = len(res.candidates)
-    meta["active_candidate_id"] = res.candidates[0].candidate_id if res.candidates else None
-    save_case_meta(case_id, meta)
+        with case_rmw_lock(case_id):
+            latest_meta = load_case_meta(case_id)
+            latest_meta["state"] = "PLAN_GENERATED"
+            latest_meta["candidate_count"] = len(res.candidates)
+            latest_meta["active_candidate_id"] = res.candidates[0].candidate_id if res.candidates else None
+            save_case_meta(case_id, latest_meta)
 
-    return {
-        "case_id": case_id,
-        "scenario_id": scenario_id,
-        "title": scenario.title,
-        "clinical_summary": scenario.clinical_summary,
-        "target_side": target_side,
-        "benchmark_reference_tract": scenario.benchmark_reference_tract,
-        "contraindicated_tracts": scenario.contraindicated_tracts,
-        "complexity_tier": scenario.complexity_tier,
-        "candidate_count": len(res.candidates),
-        "status": "READY"
-    }
+        return {
+            "case_id": case_id,
+            "scenario_id": scenario_id,
+            "title": scenario.title,
+            "clinical_summary": scenario.clinical_summary,
+            "target_side": target_side,
+            "benchmark_reference_tract": scenario.benchmark_reference_tract,
+            "contraindicated_tracts": scenario.contraindicated_tracts,
+            "complexity_tier": scenario.complexity_tier,
+            "candidate_count": len(res.candidates),
+            "status": "READY"
+        }
+    finally:
+        _PLANNING_SEMAPHORE.release()
 
 
 @router.get("/discovery/interview-guide")
@@ -699,76 +764,77 @@ def _load_session(session_id: str) -> Optional[UsabilityStudySession]:
     """Loads a usability study session from in-memory cache or persisted JSON on disk."""
     if not session_id or not SESSION_ID_PATTERN.match(session_id):
         return None
-    if session_id in _ACTIVE_SESSIONS:
-        return _ACTIVE_SESSIONS[session_id]
-    try:
-        session_file = _get_session_file(session_id)
-    except HTTPException:
-        return None
-    if not session_file.is_file():
-        return None
-    try:
-        with open(session_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        session = UsabilityStudySession(
-            session_id=session_id,
-            investigator_id=data.get("investigator_id", "UNKNOWN")
-        )
-        if "created_at" in data:
-            session.created_at = data["created_at"]
-        for t_dict in data.get("trials", []):
-            tlx_dict = t_dict.get("nasa_tlx")
-            tlx = (
-                NasaTlxRtlxAssessment(
-                    participant_id=t_dict["participant_id"],
-                    condition_id=t_dict["condition"],
-                    mental_demand=float(tlx_dict["mental_demand"]),
-                    physical_demand=float(tlx_dict["physical_demand"]),
-                    temporal_demand=float(tlx_dict["temporal_demand"]),
-                    performance=float(tlx_dict["performance"]),
-                    effort=float(tlx_dict["effort"]),
-                    frustration=float(tlx_dict["frustration"])
-                )
-                if tlx_dict else None
-            )
-            sus_dict = t_dict.get("sus")
-            sus = (
-                SystemUsabilityScaleAssessment(
-                    participant_id=t_dict["participant_id"],
-                    item_responses=sus_dict["item_responses"]
-                )
-                if sus_dict and "item_responses" in sus_dict else None
-            )
-            role_val = t_dict.get("participant_role", ClinicianRole.ATTENDING_ENDOUROLOGIST.value)
-            role = ClinicianRole(role_val) if role_val in [e.value for e in ClinicianRole] else ClinicianRole.ATTENDING_ENDOUROLOGIST
-            cond_val = t_dict.get("condition", UsabilityCondition.ACUCALYX_WORKBENCH.value)
-            cond = UsabilityCondition(cond_val) if cond_val in [e.value for e in UsabilityCondition] else UsabilityCondition.ACUCALYX_WORKBENCH
-
-            session.record_trial(UsabilityTrialRecord(
-                trial_id=t_dict["trial_id"],
+    with _SESSIONS_LOCK:
+        if session_id in _ACTIVE_SESSIONS:
+            return _ACTIVE_SESSIONS[session_id]
+        try:
+            session_file = _get_session_file(session_id)
+        except HTTPException:
+            return None
+        if not session_file.is_file():
+            return None
+        try:
+            with open(session_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            session = UsabilityStudySession(
                 session_id=session_id,
-                participant_id=t_dict["participant_id"],
-                participant_role=role,
-                experience_years=int(t_dict.get("experience_years", 5)),
-                scenario_id=t_dict["scenario_id"],
-                condition=cond,
-                task_start_time=t_dict["task_start_time"],
-                task_end_time=t_dict["task_end_time"],
-                task_duration_seconds=float(t_dict["task_duration_seconds"]),
-                selected_candidate_id=t_dict["selected_candidate_id"],
-                selected_calyx_name=t_dict["selected_calyx_name"],
-                accepted_automated_proposal=bool(t_dict.get("accepted_automated_proposal", True)),
-                clinician_override_applied=bool(t_dict.get("clinician_override_applied", False)),
-                override_type=t_dict.get("override_type"),
-                override_rationale=t_dict.get("override_rationale"),
-                critical_errors_observed=t_dict.get("critical_errors_observed", []),
-                nasa_tlx=tlx,
-                sus=sus
-            ))
-        _ACTIVE_SESSIONS[session_id] = session
-        return session
-    except Exception:
-        return None
+                investigator_id=data.get("investigator_id", "UNKNOWN")
+            )
+            if "created_at" in data:
+                session.created_at = data["created_at"]
+            for t_dict in data.get("trials", []):
+                tlx_dict = t_dict.get("nasa_tlx")
+                tlx = (
+                    NasaTlxRtlxAssessment(
+                        participant_id=t_dict["participant_id"],
+                        condition_id=t_dict["condition"],
+                        mental_demand=float(tlx_dict["mental_demand"]),
+                        physical_demand=float(tlx_dict["physical_demand"]),
+                        temporal_demand=float(tlx_dict["temporal_demand"]),
+                        performance=float(tlx_dict["performance"]),
+                        effort=float(tlx_dict["effort"]),
+                        frustration=float(tlx_dict["frustration"])
+                    )
+                    if tlx_dict else None
+                )
+                sus_dict = t_dict.get("sus")
+                sus = (
+                    SystemUsabilityScaleAssessment(
+                        participant_id=t_dict["participant_id"],
+                        item_responses=sus_dict["item_responses"]
+                    )
+                    if sus_dict and "item_responses" in sus_dict else None
+                )
+                role_val = t_dict.get("participant_role", ClinicianRole.ATTENDING_ENDOUROLOGIST.value)
+                role = ClinicianRole(role_val) if role_val in [e.value for e in ClinicianRole] else ClinicianRole.ATTENDING_ENDOUROLOGIST
+                cond_val = t_dict.get("condition", UsabilityCondition.ACUCALYX_WORKBENCH.value)
+                cond = UsabilityCondition(cond_val) if cond_val in [e.value for e in UsabilityCondition] else UsabilityCondition.ACUCALYX_WORKBENCH
+
+                session.record_trial(UsabilityTrialRecord(
+                    trial_id=t_dict["trial_id"],
+                    session_id=session_id,
+                    participant_id=t_dict["participant_id"],
+                    participant_role=role,
+                    experience_years=int(t_dict.get("experience_years", 5)),
+                    scenario_id=t_dict["scenario_id"],
+                    condition=cond,
+                    task_start_time=t_dict["task_start_time"],
+                    task_end_time=t_dict["task_end_time"],
+                    task_duration_seconds=float(t_dict["task_duration_seconds"]),
+                    selected_candidate_id=t_dict["selected_candidate_id"],
+                    selected_calyx_name=t_dict["selected_calyx_name"],
+                    accepted_automated_proposal=bool(t_dict.get("accepted_automated_proposal", True)),
+                    clinician_override_applied=bool(t_dict.get("clinician_override_applied", False)),
+                    override_type=t_dict.get("override_type"),
+                    override_rationale=t_dict.get("override_rationale"),
+                    critical_errors_observed=t_dict.get("critical_errors_observed", []),
+                    nasa_tlx=tlx,
+                    sus=sus
+                ))
+            _ACTIVE_SESSIONS[session_id] = session
+            return session
+        except Exception:
+            return None
 
 
 @router.get("/sessions")
@@ -812,22 +878,23 @@ def start_usability_session(request: StartSessionRequest):
     now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
     session_id = request.session_id or f"SESS_USABILITY_{now_str}"
     session_file = _get_session_file(session_id)
-    session = UsabilityStudySession(
-        session_id=session_id,
-        investigator_id=request.investigator_id
-    )
-    _ACTIVE_SESSIONS[session_id] = session
+    with _SESSIONS_LOCK:
+        session = UsabilityStudySession(
+            session_id=session_id,
+            investigator_id=request.investigator_id
+        )
+        _ACTIVE_SESSIONS[session_id] = session
 
-    # Persist session descriptor atomically
-    temp_file = session_file.with_suffix(f".tmp_{datetime.now().strftime('%H%M%S%f')}")
-    with open(temp_file, "w", encoding="utf-8") as f:
-        json.dump({
-            "session_id": session_id,
-            "investigator_id": request.investigator_id,
-            "created_at": session.created_at,
-            "trials": []
-        }, f, indent=2)
-    temp_file.replace(session_file)
+        # Persist session descriptor atomically
+        temp_file = session_file.with_suffix(f".tmp_{datetime.now().strftime('%H%M%S%f')}")
+        with open(temp_file, "w", encoding="utf-8") as f:
+            json.dump({
+                "session_id": session_id,
+                "investigator_id": request.investigator_id,
+                "created_at": session.created_at,
+                "trials": []
+            }, f, indent=2)
+        _atomic_replace_with_retry(temp_file, session_file)
 
     return {
         "session_id": session_id,
@@ -840,26 +907,22 @@ def start_usability_session(request: StartSessionRequest):
 @router.get("/sessions/{session_id}")
 def get_usability_session(session_id: str):
     """Retrieves session record with individual trials."""
-    session = _load_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail=f"Usability session '{session_id}' not found.")
-    return {
-        "session_id": session.session_id,
-        "investigator_id": session.investigator_id,
-        "created_at": session.created_at,
-        "trial_count": len(session.trials),
-        "trials": [t.to_dict() for t in session.trials]
-    }
+    with _SESSIONS_LOCK:
+        session = _load_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail=f"Usability session '{session_id}' not found.")
+        return {
+            "session_id": session.session_id,
+            "investigator_id": session.investigator_id,
+            "created_at": session.created_at,
+            "trial_count": len(session.trials),
+            "trials": [t.to_dict() for t in session.trials]
+        }
 
 
 @router.post("/sessions/{session_id}/trials")
 def submit_usability_trial(session_id: str, request: UsabilityTrialSubmissionRequest):
     """Records an individual trial evaluation record within an active usability session."""
-    session = _load_session(session_id)
-    if not session:
-        session = UsabilityStudySession(session_id=session_id, investigator_id="AUTO_INIT")
-        _ACTIVE_SESSIONS[session_id] = session
-
     trial_id = request.trial_id or f"TRIAL_{datetime.now().strftime('%H%M%S_%f')}"
 
     # Build NASA-TLX object if provided
@@ -906,32 +969,40 @@ def submit_usability_trial(session_id: str, request: UsabilityTrialSubmissionReq
         sus=sus_obj
     )
 
-    session.record_trial(trial_rec)
-
-    # Persist updated session to disk atomically
     session_file = _get_session_file(session_id)
-    temp_file = session_file.with_suffix(f".tmp_{datetime.now().strftime('%H%M%S%f')}")
-    with open(temp_file, "w", encoding="utf-8") as f:
-        json.dump({
-            "session_id": session_id,
-            "investigator_id": session.investigator_id,
-            "created_at": session.created_at,
-            "trials": [t.to_dict() for t in session.trials]
-        }, f, indent=2)
-    temp_file.replace(session_file)
+    with _SESSIONS_LOCK:
+        session = _load_session(session_id)
+        if not session:
+            session = UsabilityStudySession(session_id=session_id, investigator_id="AUTO_INIT")
+            _ACTIVE_SESSIONS[session_id] = session
+
+        session.record_trial(trial_rec)
+
+        # Persist updated session to disk atomically
+        temp_file = session_file.with_suffix(f".tmp_{datetime.now().strftime('%H%M%S%f')}")
+        with open(temp_file, "w", encoding="utf-8") as f:
+            json.dump({
+                "session_id": session_id,
+                "investigator_id": session.investigator_id,
+                "created_at": session.created_at,
+                "trials": [t.to_dict() for t in session.trials]
+            }, f, indent=2)
+        _atomic_replace_with_retry(temp_file, session_file)
+        trials_count = len(session.trials)
 
     return {
         "status": "RECORDED",
         "trial_id": trial_id,
         "session_id": session_id,
-        "trials_in_session": len(session.trials)
+        "trials_in_session": trials_count
     }
 
 
 @router.get("/sessions/{session_id}/report")
 def get_usability_session_report(session_id: str):
     """Compiles and exports the complete IEC 62366-1 Formative Usability Report."""
-    session = _load_session(session_id)
-    if not session:
-        raise HTTPException(status_code=404, detail=f"Usability session '{session_id}' not found.")
-    return session.compute_summary_analytics()
+    with _SESSIONS_LOCK:
+        session = _load_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail=f"Usability session '{session_id}' not found.")
+        return session.compute_summary_analytics()

@@ -101,6 +101,8 @@ def _load_case_trajectory_or_nominal(case_id: str, candidate_id: Optional[str] =
     cand_path = case_dir / "artifacts" / "candidates.json"
 
     laterality = "LEFT"
+    is_demo = False
+    active_candidate_id = None
     spatial = SpatialOrientation.from_dicom_parameters(
         image_orientation_patient=[1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
         image_position_patient=[-64.0, -64.0, 0.0],
@@ -115,33 +117,55 @@ def _load_case_trajectory_or_nominal(case_id: str, candidate_id: Optional[str] =
 
     if meta_path.is_file():
         try:
-            with open(meta_path, "r") as f:
+            with open(meta_path, "r", encoding="utf-8") as f:
                 meta = json.load(f)
+                is_demo = bool(meta.get("is_demo", False))
+                active_candidate_id = meta.get("active_candidate_id")
                 laterality = (meta.get("target_side") or meta.get("target_kidney_side", "left")).upper()
                 inp = resolve_case_input_path(case_id, meta)
                 if inp.is_file() and (inp.name.endswith(".nii.gz") or inp.name.endswith(".nii")):
-                        from acucalyx.ingestion.nifti import load_research_nifti
-                        res = load_research_nifti(inp)
-                        spatial = res.spatial_orientation
+                    from acucalyx.ingestion.nifti import load_research_nifti
+                    res = load_research_nifti(inp)
+                    spatial = res.spatial_orientation
         except Exception:
             pass
 
+    loaded_candidate = False
     if cand_path.is_file():
         try:
-            with open(cand_path, "r") as f:
+            with open(cand_path, "r", encoding="utf-8") as f:
                 cands = json.load(f)
-                if cands:
-                    target_cand = None
-                    if candidate_id:
-                        target_cand = next((c for c in cands if c.get("candidate_id") == candidate_id), None)
-                    if not target_cand:
-                        target_cand = cands[0]
-                    entry = np.array(target_cand["entry_point_lps"], dtype=np.float64)
-                    target = np.array(target_cand["target_point_lps"], dtype=np.float64)
-                    planned_traj = LineSegment3D(entry, target)
-                    target_name = target_cand.get("target_calyx", target_name)
+            if isinstance(cands, list) and cands:
+                target_cand = None
+                wanted_id = candidate_id or active_candidate_id
+                if wanted_id:
+                    target_cand = next(
+                        (c for c in cands if isinstance(c, dict) and c.get("candidate_id") == wanted_id),
+                        None
+                    )
+                if candidate_id and not target_cand:
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Candidate trajectory '{candidate_id}' not found for case '{case_id}'."
+                    )
+                if not target_cand:
+                    target_cand = cands[0]
+                entry = np.array(target_cand["entry_point_lps"], dtype=np.float64)
+                target = np.array(target_cand["target_point_lps"], dtype=np.float64)
+                planned_traj = LineSegment3D(entry, target)
+                target_name = target_cand.get("target_calyx", target_name)
+                loaded_candidate = True
+        except HTTPException:
+            raise
         except Exception:
             pass
+
+    if not loaded_candidate:
+        if candidate_id or not is_demo:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Candidate trajectory '{candidate_id or 'default'}' not found for case '{case_id}'."
+            )
 
     diff = planned_traj.end_point - planned_traj.start_point
     axis = diff / (np.linalg.norm(diff) + 1e-6)
@@ -163,7 +187,10 @@ def get_carm_transfer_card(
     case_access: Dict[str, Any] = Depends(verify_case_access)
 ):
     """Generates standardized C-arm gantry angle presets and ALARA instructions for the technician."""
-    profile = get_carm_profile(carm_model)
+    try:
+        profile = get_carm_profile(carm_model)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     sim = PunctureRehearsalSimulator(carm_profile=profile)
     planned_traj, zone, target_name, laterality, spatial = _load_case_trajectory_or_nominal(case_id, candidate_id)
 
@@ -186,7 +213,10 @@ def get_rehearsal_state(
     case_access: Dict[str, Any] = Depends(verify_case_access)
 ):
     """Computes synchronized 4-view rehearsal state at given needle advancement fraction."""
-    profile = get_carm_profile(carm_model)
+    try:
+        profile = get_carm_profile(carm_model)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     sim = PunctureRehearsalSimulator(carm_profile=profile)
     planned_traj, zone, target_name, laterality, spatial = _load_case_trajectory_or_nominal(case_id, candidate_id)
 
