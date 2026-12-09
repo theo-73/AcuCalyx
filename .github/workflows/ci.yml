@@ -36,25 +36,38 @@ jobs:
           pip install -r requirements.txt
           pip install -e .
 
+      - name: Bytecode & Syntax Verification
+        run: |
+          python -m compileall -q src app
+
       - name: Execute Full Test Suite
         run: |
           python -m pytest tests/unit/ tests/golden/ tests/integration/ tests/property/ -v --tb=short
 
   e2e-frontend:
-    name: Frontend Syntax & Headless Browser E2E Tests
+    name: Frontend Syntax, Vite Build & Headless Browser E2E Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Codebase
         uses: actions/checkout@v4
 
-      - name: Set up Node.js for JS Syntax Verification
+      - name: Set up Node.js for JS Syntax & Vite Build Verification
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: app/frontend/package-lock.json
 
       - name: Verify Non-Vendor Frontend JavaScript Syntax
         run: |
-          find app/frontend -name '*.js' ! -path '*/vendor/*' -print0 | xargs -0 -n1 node --check
+          find app/frontend -name '*.js' ! -path '*/vendor/*' ! -path '*/node_modules/*' ! -path '*/dist/*' -print0 | xargs -0 -n1 node --check
+
+      - name: TypeScript Typecheck & Vite Production Build
+        working-directory: app/frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5

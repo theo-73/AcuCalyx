@@ -763,11 +763,42 @@ def run_planning_pipeline(
                 logger.warning("Segmentation QC implausible volume for %s (%s); failing closed.", qc_key, qc_res.qc_flags)
                 anatomy_supported = False
 
+    pending_overrides = cfg.get("pending_overrides", [])
+    extra_hazard_margin_mm = 0.0
+    target_calyx_override: Optional[str] = None
+    target_point_override: Optional[np.ndarray] = None
+
+    for ov in pending_overrides:
+        if not isinstance(ov, dict):
+            continue
+        ov_type = str(ov.get("override_type", "")).upper()
+        if ov_type == "HAZARD_BUFFER":
+            extra_hazard_margin_mm += float(ov.get("extra_clearance_mm", 5.0))
+        elif ov_type == "CALYX_TARGET":
+            if ov.get("target_calyx"):
+                target_calyx_override = str(ov["target_calyx"])
+            if ov.get("target_point_lps") and len(ov["target_point_lps"]) == 3:
+                target_point_override = np.array(ov["target_point_lps"], dtype=np.float64)
+
+    active_puncture_zones = puncture_zones
+    if target_calyx_override:
+        matched_zones = [
+            z for z in puncture_zones
+            if target_calyx_override.lower() in str(z.calyx_group.value).lower()
+        ]
+        if matched_zones:
+            active_puncture_zones = matched_zones
+    if target_point_override is not None and len(active_puncture_zones) > 1:
+        active_puncture_zones = sorted(
+            active_puncture_zones,
+            key=lambda z: float(np.linalg.norm(z.apex_papilla_lps_mm - target_point_override))
+        )[:1]
+
     candidates: List[CandidateTrajectory] = []
     cand_counter = 1
 
     for skin_pt in flank_points:
-        for zone in puncture_zones:
+        for zone in active_puncture_zones:
             traj = LineSegment3D(
                 start_point=skin_pt.physical_lps_mm,
                 end_point=zone.apex_papilla_lps_mm
@@ -827,14 +858,16 @@ def run_planning_pipeline(
     # -------------------------------------------------------------
     # Step 7: Three-Tier PCNL Access Planning & Fail-Safe Optimization
     # -------------------------------------------------------------
-    logger.info(f"Evaluating {len(candidates)} candidates through 3-tier hard-constraint & Pareto optimization...")
+    base_min_clearance = float(cfg.get("min_clearance_threshold_mm", DEFAULT_MIN_CLEARANCE_THRESHOLD_MM))
+    effective_min_clearance = base_min_clearance + extra_hazard_margin_mm
+    logger.info(f"Evaluating {len(candidates)} candidates through 3-tier hard-constraint & Pareto optimization (min_clearance={effective_min_clearance:.1f}mm)...")
     eval_result = optimize_pcnl_access_candidates(
         candidates=candidates,
         instrument_profile=STANDARD_RIGID_NEPHROSCOPE,
-        min_clearance_threshold_mm=cfg.get("min_clearance_threshold_mm", DEFAULT_MIN_CLEARANCE_THRESHOLD_MM),
+        min_clearance_threshold_mm=effective_min_clearance,
         evidence_valid=quality_gate.passed,
         anatomy_supported=anatomy_supported,
-        target_identifiable=(len(puncture_zones) > 0),
+        target_identifiable=(len(active_puncture_zones) > 0),
         uncertainty_exceeded=False
     )
 

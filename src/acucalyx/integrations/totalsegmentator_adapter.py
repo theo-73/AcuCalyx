@@ -159,13 +159,17 @@ class TotalSegmentatorAdapter:
         Executes segmentation on input volume, respecting clinical fail-closed rules.
         """
         force_mock = not self.is_installed() and allow_synthetic_fallback
-        p = Path(str(input_volume_path))
-        target = p if p.is_file() else (fallback_volume if fallback_volume is not None else input_volume_path)
+        p = Path(str(input_volume_path)) if not isinstance(input_volume_path, np.ndarray) else None
+        if p is not None and (p.is_file() or p.is_dir()):
+            target: Union[Path, str, np.ndarray] = p
+        else:
+            target = fallback_volume if fallback_volume is not None else input_volume_path
         return self.segment_volume(
             nifti_or_array=target,
             spacing_mm=fallback_spacing_mm,
             target_kidney=target_kidney,
             force_mock=force_mock,
+            fallback_volume=fallback_volume,
         )
 
     def segment_volume(
@@ -174,25 +178,43 @@ class TotalSegmentatorAdapter:
         spacing_mm: Tuple[float, float, float] = (1.0, 1.0, 1.0),
         target_kidney: str = "right",
         force_mock: bool = False,
+        fallback_volume: Optional[np.ndarray] = None,
     ) -> TotalSegmentatorOutput:
         """
-        Executes TotalSegmentator segmentation on the specified 3D volume.
+        Executes TotalSegmentator segmentation on the specified 3D volume or DICOM directory.
         If force_mock or native binary is unavailable, executes high-fidelity deterministic
         synthetic segmentation matching TotalSegmentator anatomical bounds.
         """
-        if isinstance(nifti_or_array, (str, Path)) and Path(nifti_or_array).is_file():
+        path_obj = Path(nifti_or_array) if isinstance(nifti_or_array, (str, Path)) else None
+        if path_obj is not None and path_obj.is_dir():
+            file_hashes = []
+            for item in sorted(path_obj.rglob("*")):
+                if item.is_file():
+                    file_hashes.append(f"{item.name}:{item.stat().st_size}")
+            input_hash = hashlib.sha256("|".join(file_hashes).encode("utf-8")).hexdigest()
+            if self.is_installed() and not force_mock:
+                return self._run_native_segmentation(path_obj, input_hash, target_kidney)
+            if fallback_volume is not None:
+                vol_arr = np.asarray(fallback_volume)
+                axis_order = "INPUT"
+            else:
+                from acucalyx.ingestion.dicom import load_dicom_series
+                dicom_res = load_dicom_series(path_obj)
+                vol_arr = np.transpose(dicom_res.volume_hu, (2, 1, 0))
+                axis_order = "ZYX"
+        elif path_obj is not None and path_obj.is_file():
             # Compute SHA-256 of input file
             hasher = hashlib.sha256()
-            with open(nifti_or_array, "rb") as f:
+            with open(path_obj, "rb") as f:
                 while chunk := f.read(65536):
                     hasher.update(chunk)
             input_hash = hasher.hexdigest()
             # If native TotalSegmentator available and not force_mock
             if self.is_installed() and not force_mock:
-                return self._run_native_segmentation(Path(nifti_or_array), input_hash, target_kidney)
+                return self._run_native_segmentation(path_obj, input_hash, target_kidney)
             # Otherwise load array from file
             import nibabel as nib
-            img = nib.load(str(nifti_or_array))
+            img = nib.load(str(path_obj))
             vol_arr = np.asanyarray(img.dataobj)
             axis_order = "INPUT"
             if vol_arr.ndim == 3:

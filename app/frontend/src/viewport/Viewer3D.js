@@ -58,8 +58,17 @@ class AcuCalyxViewer3D {
   }
 
   init() {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    if (!this.container) return;
+    if (this.renderer && this.renderer.domElement && this.renderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.renderer.domElement);
+      if (typeof this.renderer.dispose === 'function') this.renderer.dispose();
+    }
+    if (this.labelRenderer && this.labelRenderer.domElement && this.labelRenderer.domElement.parentNode === this.container) {
+      this.container.removeChild(this.labelRenderer.domElement);
+    }
+
+    const width = Math.max(1, this.container.clientWidth || 800);
+    const height = Math.max(1, this.container.clientHeight || 600);
 
     // 1. Scene (Allow CSS radial vignette gradient to shine through via WebGL alpha transparency)
     this.scene = new THREE.Scene();
@@ -97,6 +106,7 @@ class AcuCalyxViewer3D {
       console.info('AcuCalyx WebGL context restored. Re-initializing scene resources...');
       this.init();
       this.animate();
+      window.dispatchEvent(new CustomEvent('acucalyx:webgl-restored'));
     }, false);
 
     if (typeof THREE.SRGBColorSpace !== 'undefined') {

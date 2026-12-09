@@ -158,16 +158,28 @@ class TotalSegmentatorBackend(AnatomyBackend):
         ct_volume_hu: np.ndarray,
         spatial_orientation: SpatialOrientation
     ) -> AnatomicalCorridorMasks:
-        corridor = AnatomicalCorridorMasks(spatial_orientation=spatial_orientation)
-
         if not self.check_availability():
             raise RuntimeError(
                 "TotalSegmentator is not installed in the current Python environment. "
                 "Install via 'pip install TotalSegmentator' or use 'ManualReferenceMaskBackend'."
             )
 
-        # In production: call totalsegmentator.python_api.totalsegmentator
-        return corridor
+        from acucalyx.integrations.totalsegmentator_adapter import (
+            TotalSegmentatorAdapter,
+            totalsegmentator_output_to_corridor_masks,
+        )
+
+        adapter = TotalSegmentatorAdapter(task="total", fast=self.fast_mode)
+        spacing_tuple = tuple(float(x) for x in spatial_orientation.spacing[:3])
+        ts_output = adapter.segment_volume(
+            nifti_or_array=ct_volume_hu,
+            spacing_mm=(spacing_tuple[0], spacing_tuple[1], spacing_tuple[2]),
+            force_mock=False,
+        ).align_to_voxel_order(ct_volume_hu.shape)
+        return totalsegmentator_output_to_corridor_masks(
+            ts_output=ts_output,
+            spatial=spatial_orientation,
+        )
 
 
 class NnUNetBackend(AnatomyBackend):

@@ -2052,9 +2052,11 @@ app.include_router(endoscopy_router, dependencies=[Depends(verify_case_access)])
 from app.api.routes_validation import router as validation_router
 app.include_router(validation_router, dependencies=[Depends(get_current_doctor)])
 
-# Mount Frontend UI Static Files
-if FRONTEND_DIR.exists():
-    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+# Mount Frontend UI Static Files (use Vite dist/ bundle when ACUCALYX_SERVE_DIST=1)
+_serve_dist = os.getenv("ACUCALYX_SERVE_DIST", "").strip() == "1"
+STATIC_FRONTEND_DIR = (FRONTEND_DIR / "dist") if (_serve_dist and (FRONTEND_DIR / "dist" / "index.html").is_file()) else FRONTEND_DIR
+if STATIC_FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(STATIC_FRONTEND_DIR), html=True), name="frontend")
 
 
 def run_server():

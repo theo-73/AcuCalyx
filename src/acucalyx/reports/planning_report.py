@@ -480,7 +480,7 @@ def generate_preoperative_planning_pdf(
             Paragraph("<b>Candidate ID</b>", body_bold),
             Paragraph("<b>Target Calyx</b>", body_bold),
             Paragraph("<b>Tract (mm)</b>", body_bold),
-            Paragraph("<b>Colon Clearance</b>", body_bold),
+            Paragraph("<b>Min Eff. Clear.</b>", body_bold),
             Paragraph("<b>Pleural Risk</b>", body_bold),
             Paragraph("<b>Rigid Reach</b>", body_bold),
             Paragraph("<b>Flexible Reach</b>", body_bold),

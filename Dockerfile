@@ -4,17 +4,51 @@
 # Multi-Stage, Non-Root, HIPAA & FDA Premarket Cybersecurity Compliant
 # =====================================================================
 
-FROM python:3.11-slim as base
+# =====================================================================
+# Stage 1: Frontend Asset & TypeScript Build
+# =====================================================================
+FROM node:22-slim AS frontend-builder
 
-# Prevent Python from writing .pyc files and enable unbuffered logging
+WORKDIR /frontend
+COPY app/frontend/package.json app/frontend/package-lock.json* /frontend/
+RUN npm ci
+COPY app/frontend/ /frontend/
+RUN npm run typecheck && npm run build
+
+# =====================================================================
+# Stage 2: Python Dependency & Package Builder
+# =====================================================================
+FROM python:3.11-slim AS python-builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+COPY requirements.txt pyproject.toml /build/
+COPY src/ /build/src/
+RUN python -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir --upgrade pip && \
+    /opt/venv/bin/pip install --no-cache-dir -r requirements.txt && \
+    /opt/venv/bin/pip install --no-cache-dir --no-deps .
+
+# =====================================================================
+# Stage 3: Production Non-Root Runtime Image
+# =====================================================================
+FROM python:3.11-slim AS runtime
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     DEBIAN_FRONTEND=noninteractive \
-    ACUCALYX_ENV=production
+    ACUCALYX_ENV=production \
+    ACUCALYX_SERVE_DIST=1 \
+    PATH="/opt/venv/bin:$PATH"
 
-# Install system dependencies required for scientific imaging and rendering
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
     curl \
     libgl1 \
     libglib2.0-0 \
@@ -23,36 +57,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Create unprivileged service user for runtime security
 RUN groupadd -r acucalyx && useradd -r -g acucalyx -d /app -s /sbin/nologin acucalyx
 
-# Install Python dependencies first for caching efficiency
-COPY requirements.txt pyproject.toml /app/
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
-
-# Copy source tree and application assets
+COPY --from=python-builder /opt/venv /opt/venv
 COPY src/ /app/src/
 COPY app/ /app/app/
+COPY --from=frontend-builder /frontend/dist /app/app/frontend/dist
 COPY configs/ /app/configs/
 COPY ops/ /app/ops/
 COPY data/ /app/data/
 
-# Install acucalyx package
-RUN pip install --no-cache-dir -e .
-
-# Initialize persistent cases directory with proper permissions
 RUN mkdir -p /app/data/cases && chown -R acucalyx:acucalyx /app
 
-# Switch to unprivileged runtime user
 USER acucalyx
-
-# Service port
 EXPOSE 8000
 
-# Container healthcheck
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -f http://localhost:8000/api/health || exit 1
 
-# Launch production server via uvicorn
 CMD ["python", "-m", "uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -141,14 +141,11 @@ The web interface combines high-performance WebGL 3D rendering with synchronized
 * **Multimodal Tri-View Cockpit:** Synchronized side-by-side display of 3D anatomical cutaways, C-arm fluoroscopy DRR projection, and live simulated B-mode ultrasound.
 * **Multi-Theme Support:** Clinical Dark, Standard Light, and Hybrid Ergonomic themes.
 
-| Viewport | Screenshot Preview |
+| Viewport / Render Artifact | Preview Path |
 | :---: | :---: |
-| **Multimodal Ultrasound Cockpit (M14)** | ![Multimodal Ultrasound](./view_m14_multimodal_cockpit.png) |
-| **Tri-View Rehearsal Cockpit (3D + Fluro + US)** | ![Tri-View Cockpit](./view_m14_triview_cockpit.png) |
-| **Dual-Monitor Rehearsal Cockpit** | ![Cockpit](./view_m13_rehearsal_cockpit.png) |
-| **Pareto Candidate Access Trajectories** | ![Candidates](./view_candidates_rendered.png) |
-| **Default Anatomical Cutaway** | ![Default Fixed](./view_default_fixed.png) |
-| **Clinical Hybrid Theme** | ![Hybrid Theme](./view_theme_hybrid.png) |
+| **Axial Keyframe Render (Target Slice)** | ![Axial Keyframe](./data/anatomical_preview/keyframes/axial_keyframe.png) |
+| **Coronal Keyframe Render (Calyx Axis)** | ![Coronal Keyframe](./data/anatomical_preview/keyframes/coronal_keyframe.png) |
+| **C-Arm Bull's-Eye Projection** | ![Bullseye Keyframe](./data/anatomical_preview/keyframes/bullseye_keyframe.png) |
 
 ---
 

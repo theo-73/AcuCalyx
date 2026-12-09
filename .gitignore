@@ -25,6 +25,7 @@ wheels/
 .pytest_cache/
 .coverage
 htmlcov/
+node_modules/
 /*.png
 
 data/raw/*
