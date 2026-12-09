@@ -11,8 +11,6 @@ import io
 import json
 from pathlib import Path
 import threading
-
-_DRR_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent raycast tasks
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -44,6 +42,8 @@ from acucalyx.ingestion.dicom import load_dicom_series
 from acucalyx.ingestion.nifti import load_research_nifti
 from app.api.case_store import get_case_dir, validate_case_id, resolve_case_input_path
 
+_DRR_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent raycast tasks
+
 router = APIRouter(prefix="/api/cases/{case_id}/drr", tags=["Fluoroscopy DRR"])
 
 
@@ -61,7 +61,10 @@ def _load_case_data_and_candidate(case_id: str, candidate_id: str):
     with open(cand_path, "r") as f:
         candidates = json.load(f)
 
-    cand = next((c for c in candidates if c["candidate_id"] == candidate_id), None)
+    cand = next(
+        (c for c in candidates if isinstance(c, dict) and c.get("candidate_id") == candidate_id),
+        None
+    )
     if not cand:
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
 

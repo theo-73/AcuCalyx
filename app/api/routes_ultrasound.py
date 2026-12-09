@@ -14,8 +14,6 @@ import io
 import json
 from pathlib import Path
 import threading
-
-_US_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent simulated ultrasound tasks
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -56,6 +54,8 @@ from acucalyx.ultrasound.reference_registry import (
 from acucalyx.ingestion.dicom import load_dicom_series
 from acucalyx.ingestion.nifti import load_research_nifti
 from app.api.case_store import get_case_dir, resolve_case_input_path, validate_case_id
+
+_US_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent simulated ultrasound tasks
 
 router = APIRouter(prefix="/api/cases", tags=["Ultrasound Simulation & Positioning Uncertainty"])
 
@@ -268,8 +268,8 @@ def get_simulated_bmode_image(
             # BModeUltrasoundSimulator expects (Z, Y, X) whereas loaded CT volumes are (Y, X, Z)
             vol_zyx = np.transpose(vol, (2, 0, 1))
             dz = float(spatial.spacing[2]) if hasattr(spatial, "spacing") else getattr(spatial, "slice_thickness", 1.0)
-            dy = float(spatial.spacing[1]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[0]
-            dx = float(spatial.spacing[0]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[1]
+            dy = float(spatial.spacing[0]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[0]
+            dx = float(spatial.spacing[1]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[1]
             spacing = (dz, dy, dx)
             origin = (float(spatial.origin[2]), float(spatial.origin[1]), float(spatial.origin[0]))
             result = sim.simulate_from_ct_volume(

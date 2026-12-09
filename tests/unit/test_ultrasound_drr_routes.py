@@ -30,10 +30,10 @@ def _create_non_cubic_case(case_id: str, target_side: str = "left") -> None:
     raw_dir.mkdir(parents=True, exist_ok=True)
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
-    # Non-cubic shape (Y=96, X=80, Z=64) to catch transpose axis bugs
+    # Non-cubic shape (Y=96, X=80, Z=64) and anisotropic spacing (dx=0.75, dy=1.25, dz=1.5)
     vol, spatial, _ = generate_synthetic_pcnl_phantom(
         grid_shape=(96, 80, 64),
-        spacing_mm=(1.0, 1.0, 1.5),
+        spacing_mm=(0.75, 1.25, 1.5),
         stone_radius_mm=5.0,
         noise_sigma_hu=2.0,
     )
@@ -82,10 +82,13 @@ def test_ultrasound_cache_miss_transpose_gain_and_404(monkeypatch):
             _ACTIVE_VOLUMES.pop(case_id, None)
 
         seen_shapes = []
+        seen_spacings = []
         orig_sim = us_mod.BModeUltrasoundSimulator.simulate_from_ct_volume
 
         def spy_sim(self, ct_volume, *args, **kwargs):
             seen_shapes.append(tuple(ct_volume.shape))
+            spacing_arg = kwargs["voxel_spacing_mm"] if "voxel_spacing_mm" in kwargs else args[0]
+            seen_spacings.append(tuple(spacing_arg))
             return orig_sim(self, ct_volume, *args, **kwargs)
 
         monkeypatch.setattr(us_mod.BModeUltrasoundSimulator, "simulate_from_ct_volume", spy_sim)
@@ -93,6 +96,7 @@ def test_ultrasound_cache_miss_transpose_gain_and_404(monkeypatch):
         res_hi = client.get(f"/api/cases/{case_id}/us/CAND_REAL_01/simulated-bmode?gain_db=15")
         assert res_hi.status_code == 200
         assert seen_shapes == [(64, 96, 80)]  # Transposed (Y, X, Z) -> (Z, Y, X)
+        assert seen_spacings == [(1.5, 1.25, 0.75)]  # (dz, dy, dx) order
 
         res_lo = client.get(f"/api/cases/{case_id}/us/CAND_REAL_01/simulated-bmode?gain_db=-15")
         assert res_lo.status_code == 200
