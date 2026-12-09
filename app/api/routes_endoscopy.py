@@ -31,6 +31,7 @@ from acucalyx.endoscopy.instrument_registry import (
 from acucalyx.endoscopy.skeletonizer import (
     CollectingSystemGraph,
     build_procedural_collecting_system_graph,
+    normalize_calyx_id,
 )
 from acucalyx.endoscopy.reachability_engine import (
     ReachabilityStatus,
@@ -57,8 +58,8 @@ from acucalyx.endoscopy.reachability_validator import (
 )
 from app.api.case_store import get_case_dir, validate_case_id
 
-import re
-import tempfile
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+DATA_DIR = (BASE_DIR / "data").resolve()
 
 router = APIRouter(prefix="/api/cases", tags=["Endoscopic Reachability & Virtual Nephroscopy"])
 
@@ -94,36 +95,54 @@ def _get_case_graph(case_id: str, demo_mode: bool = False) -> CollectingSystemGr
 
 
 def _get_case_trajectory(case_id: str, candidate_id: str, demo_mode: bool = False) -> Dict[str, Any]:
-    """Retrieves candidate percutaneous trajectory metadata."""
+    """Retrieves candidate percutaneous trajectory metadata and normalizes calyx aliases."""
     case_dir = get_case_dir(case_id)
     cand_path = case_dir / "artifacts" / "candidates.json"
     candidates = []
     if cand_path.is_file():
         try:
-            with open(cand_path, "r") as f:
-                candidates = json.load(f)
-        except Exception:
+            with open(cand_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, list):
+                candidates = [c for c in loaded if isinstance(c, dict)]
+        except Exception as err:
+            if not demo_mode:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Failed to parse candidates artifact for case '{case_id}': {err}"
+                )
             candidates = []
 
     if not candidates:
         meta_path = case_dir / "case_meta.json"
         if meta_path.is_file():
             try:
-                with open(meta_path, "r") as f:
+                with open(meta_path, "r", encoding="utf-8") as f:
                     meta = json.load(f)
-                candidates = meta.get("plan", {}).get("candidates", [])
+                raw_cands = meta.get("plan", {}).get("candidates", [])
+                if isinstance(raw_cands, list):
+                    candidates = [c for c in raw_cands if isinstance(c, dict)]
             except Exception:
                 candidates = []
 
     if candidates:
         for cand in candidates:
             if cand.get("candidate_id") == candidate_id or cand.get("id") == candidate_id:
+                entry_pt = cand.get("entry_point_lps") or cand.get("entry_point")
+                target_pt = cand.get("target_point_lps") or cand.get("target_point")
+                if not entry_pt or not target_pt:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Candidate '{candidate_id}' is missing entry/target LPS coordinates."
+                    )
+                raw_calyx = cand.get("target_calyx") or cand.get("calyx_id") or "LP"
+                mapped_calyx = normalize_calyx_id(raw_calyx) or "LP"
                 return {
                     "candidate_id": candidate_id,
-                    "entry_point": cand.get("entry_point_lps") or cand.get("entry_point"),
-                    "target_point": cand.get("target_point_lps") or cand.get("target_point"),
-                    "calyx_id": cand.get("target_calyx") or cand.get("calyx_id", "LP"),
-                    "calyx_name": cand.get("calyx_name") or cand.get("target_calyx", "Target Calyx"),
+                    "entry_point": entry_pt,
+                    "target_point": target_pt,
+                    "calyx_id": mapped_calyx,
+                    "calyx_name": cand.get("calyx_name") or cand.get("target_calyx", mapped_calyx),
                     "length_mm": cand.get("tract_length_mm") or cand.get("length_mm", 150.0),
                 }
         # Candidates exist for case, but candidate_id was not in the list
@@ -174,8 +193,11 @@ def _get_case_stones(case_id: str, demo_mode: bool = False) -> List[StoneBurdenU
     if stones_raw:
         units = []
         for idx, s in enumerate(stones_raw):
+            if not isinstance(s, dict):
+                continue
             sid = str(s.get("stone_id", f"STONE_{idx+1}"))
-            cid = s.get("calyx_id", "LP" if idx == 0 else "MP")
+            raw_cid = s.get("calyx_id") or s.get("target_calyx") or ("LP" if idx == 0 else "MP")
+            cid = normalize_calyx_id(raw_cid) or "LP"
             vol = float(s.get("volume_mm3", 0.0))
             caliper = float(s.get("max_caliper_mm") or s.get("max_feret_diameter_mm", 10.0))
             centroid = np.array(s.get("centroid_lps_mm", [45.0, -8.0, -30.0]), dtype=float)
@@ -229,6 +251,7 @@ def _get_case_stones(case_id: str, demo_mode: bool = False) -> List[StoneBurdenU
 @router.get("/{case_id}/endoscopy/instruments")
 def list_endoscopy_instruments(case_id: str) -> Dict[str, Any]:
     """Catalog of certified commercial rigid and flexible urological endoscopes."""
+    _validate_case_id(case_id)
     instruments = []
     for scope in list_all_endoscopes():
         loaded_table = {
@@ -273,6 +296,7 @@ def list_endoscopy_instruments(case_id: str) -> Dict[str, Any]:
 @router.get("/{case_id}/endoscopy/reference-phantoms")
 def get_endoscopy_reference_phantoms(case_id: str) -> Dict[str, Any]:
     """Milestone M15.0 certified transparent silicone phantom specifications."""
+    _validate_case_id(case_id)
     phantoms = []
     for pid, p in M15_REFERENCE_PHANTOMS.items():
         calyces_summary = {}
@@ -333,17 +357,20 @@ def get_trajectory_reachability(
 
     # Sheath tip position is advanced 5 mm beyond papillary puncture into calyx neck
     sheath_tip = target_pt + 5.0 * tract_unit
-    entered_calyx_id = cand.get("calyx_id", "LP")
+    entered_calyx_id = normalize_calyx_id(cand.get("calyx_id", "LP"))
 
-    report = evaluate_trajectory_reachability(
-        graph=graph,
-        trajectory_id=candidate_id,
-        entered_calyx_id=entered_calyx_id,
-        sheath_tip_lps=sheath_tip,
-        tract_unit_vector=tract_unit,
-        instrument_model_id=instrument_model_id,
-        tool=tool_enum,
-    )
+    try:
+        report = evaluate_trajectory_reachability(
+            graph=graph,
+            trajectory_id=candidate_id,
+            entered_calyx_id=entered_calyx_id,
+            sheath_tip_lps=sheath_tip,
+            tract_unit_vector=tract_unit,
+            instrument_model_id=instrument_model_id,
+            tool=tool_enum,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     results_out = {}
     calyces_reachability = []
@@ -424,23 +451,26 @@ def get_stone_access_coverage(
     tract_vec = target_pt - entry_pt
     tract_unit = tract_vec / (np.linalg.norm(tract_vec) + 1e-6)
     sheath_tip = target_pt + 5.0 * tract_unit
-    entered_calyx_id = cand.get("calyx_id", "LP")
+    entered_calyx_id = normalize_calyx_id(cand.get("calyx_id", "LP"))
 
-    reach_report = evaluate_trajectory_reachability(
-        graph=graph,
-        trajectory_id=candidate_id,
-        entered_calyx_id=entered_calyx_id,
-        sheath_tip_lps=sheath_tip,
-        tract_unit_vector=tract_unit,
-        instrument_model_id=instrument_model_id,
-        tool=tool_enum,
-    )
+    try:
+        reach_report = evaluate_trajectory_reachability(
+            graph=graph,
+            trajectory_id=candidate_id,
+            entered_calyx_id=entered_calyx_id,
+            sheath_tip_lps=sheath_tip,
+            tract_unit_vector=tract_unit,
+            instrument_model_id=instrument_model_id,
+            tool=tool_enum,
+        )
 
-    coverage_map = evaluate_geometric_stone_coverage(
-        reachability_report=reach_report,
-        stones=stones,
-        graph=graph,
-    )
+        coverage_map = evaluate_geometric_stone_coverage(
+            reachability_report=reach_report,
+            stones=stones,
+            graph=graph,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     stone_items_out = []
     for item in coverage_map.stone_items:
@@ -492,16 +522,19 @@ def get_access_caliber_profiles(
 
     total_vol = sum(s.volume_mm3 for s in stones)
     max_caliper = max((s.max_caliper_mm for s in stones), default=10.0)
-    target_cid = cand.get("calyx_id", "LP")
+    target_cid = normalize_calyx_id(cand.get("calyx_id", "LP"))
 
-    report = generate_access_caliber_profiles(
-        case_id=case_id,
-        candidate_id=candidate_id,
-        target_calyx_id=target_cid,
-        graph=graph,
-        total_stone_volume_mm3=total_vol,
-        max_stone_caliper_mm=max_caliper,
-    )
+    try:
+        report = generate_access_caliber_profiles(
+            case_id=case_id,
+            candidate_id=candidate_id,
+            target_calyx_id=target_cid,
+            graph=graph,
+            total_stone_volume_mm3=total_vol,
+            max_stone_caliper_mm=max_caliper,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     profiles_out = {}
     for pk, prof in report.profiles.items():
@@ -559,23 +592,33 @@ def get_endoluminal_rehearsal_flythrough(
     tract_vec = target_pt - entry_pt
     tract_unit = tract_vec / (np.linalg.norm(tract_vec) + 1e-6)
     sheath_tip = target_pt + 5.0 * tract_unit
-    entered_calyx_id = cand.get("calyx_id", "LP")
+    entered_calyx_id = normalize_calyx_id(cand.get("calyx_id", "LP"))
 
-    # If target calyx is not specified, default to entered calyx or first secondary calyx
-    if not target_calyx_id or target_calyx_id not in graph.calyces:
+    # If target calyx is not specified, default to secondary calyx or entered calyx
+    if not target_calyx_id:
         target_calyx_id = "MP" if "MP" in graph.calyces else entered_calyx_id
+    else:
+        target_calyx_id = normalize_calyx_id(target_calyx_id)
+        if target_calyx_id not in graph.calyces:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Target calyx '{target_calyx_id}' not found in collecting-system graph."
+            )
 
-    trajectory = generate_endoluminal_rehearsal_trajectory(
-        graph=graph,
-        trajectory_id=candidate_id,
-        entered_calyx_id=entered_calyx_id,
-        target_calyx_id=target_calyx_id,
-        sheath_tip_lps=sheath_tip,
-        tract_unit_vector=tract_unit,
-        instrument_model_id=instrument_model_id,
-        tool=tool_enum,
-        stones=stones,
-    )
+    try:
+        trajectory = generate_endoluminal_rehearsal_trajectory(
+            graph=graph,
+            trajectory_id=candidate_id,
+            entered_calyx_id=entered_calyx_id,
+            target_calyx_id=target_calyx_id,
+            sheath_tip_lps=sheath_tip,
+            tract_unit_vector=tract_unit,
+            instrument_model_id=instrument_model_id,
+            tool=tool_enum,
+            stones=stones,
+        )
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     keyframes_out = []
     for kf in trajectory.keyframes:
@@ -626,33 +669,25 @@ def get_m15_validation_gate_report(
         p = Path(manifest_path)
         if ".." in p.parts:
             raise HTTPException(status_code=400, detail="Path traversal sequences ('..') are strictly prohibited in manifest path.")
-        
-        if not p.is_absolute():
+
+        if p.is_absolute():
+            resolved = p.resolve()
+        elif p.parts and p.parts[0] == "data":
             resolved = (BASE_DIR / p).resolve()
         else:
-            resolved = p.resolve()
+            resolved = (DATA_DIR / p).resolve()
 
-        # Confine manifest path to project directory or system temp directory
-        temp_dir = Path(tempfile.gettempdir()).resolve()
-        base_dir_resolved = BASE_DIR.resolve()
-        is_in_base = False
-        is_in_temp = False
-        try:
-            resolved.relative_to(base_dir_resolved)
-            is_in_base = True
-        except ValueError:
-            pass
-        try:
-            resolved.relative_to(temp_dir)
-            is_in_temp = True
-        except ValueError:
-            pass
-
-        if not (is_in_base or is_in_temp):
-            raise HTTPException(status_code=403, detail="Manifest path must be confined within the application directory.")
+        # Strictly confine manifest path within BASE_DIR / "data"
+        if not resolved.is_relative_to(DATA_DIR):
+            raise HTTPException(
+                status_code=403,
+                detail="Manifest path must be confined within the application data directory."
+            )
 
         if resolved.suffix.lower() != ".json":
             raise HTTPException(status_code=400, detail="Manifest file must be a JSON document (.json).")
+        if not resolved.is_file():
+            raise HTTPException(status_code=404, detail=f"Manifest file not found: '{manifest_path}'.")
         safe_manifest_path = resolved
 
     report = evaluate_m15_validation_gate(manifest_path=safe_manifest_path)
