@@ -57,30 +57,65 @@ def test_doctor_patient_privacy_isolation():
 
 
 def test_federated_learning_overview_and_local_training():
+    import json
+    import shutil
+    from app.api.case_store import CASES_DIR, save_case_meta
+
+    tok_e = client.post("/api/auth/login", json={"username": "elena.chen", "password": "password123"}).json()["access_token"]
+    headers_e = {"Authorization": f"Bearer {tok_e}"}
+
     # Get overview
-    res = client.get("/api/learning/overview")
+    res = client.get("/api/learning/overview", headers=headers_e)
     assert res.status_code == 200
     overview = res.json()
     assert "privacy_guarantee" in overview
     assert overview["privacy_guarantee"]["hipaa_safe_harbor_verified"] is True
     assert "weights" in overview
 
-    # Run local DP training step
-    res_train = client.post("/api/learning/train-local", json={"epochs": 1, "learning_rate": 0.05})
-    assert res_train.status_code == 200
-    train_data = res_train.json()
-    assert train_data["status"] == "success"
-    assert "privacy_proof_hash" in train_data
-    assert "epsilon_consumed" in train_data
-    assert train_data["epsilon_consumed"] > 0
+    # Provide an eligible planned case with candidates.json for DOC_ELENA_CHEN
+    case_id = "FL_ELENA_CASE_001"
+    case_dir = CASES_DIR / case_id
+    try:
+        (case_dir / "artifacts").mkdir(parents=True, exist_ok=True)
+        save_case_meta(case_id, {
+            "case_id": case_id,
+            "is_demo": True,
+            "state": "PLAN_GENERATED",
+            "owner_doctor_id": "DOC_ELENA_CHEN",
+            "target_side": "left",
+        })
+        (case_dir / "artifacts" / "candidates.json").write_text(
+            json.dumps([{
+                "candidate_id": "CAND_FL_01",
+                "tract_length_mm": 85.0,
+                "min_effective_clearance_mm": 12.0,
+                "reachable_stone_fraction": 0.92,
+                "required_scope_deflection_deg": 20.0,
+                "is_pareto_optimal": True,
+            }]),
+            encoding="utf-8",
+        )
 
-    # Verify audit log contains entry
-    res_audit = client.get("/api/learning/audit")
-    assert res_audit.status_code == 200
-    audit_data = res_audit.json()
-    assert len(audit_data["audit_trail"]) > 0
-    latest_entry = audit_data["audit_trail"][0]
-    assert latest_entry["l2_grad_norm_after_clip"] <= 1.0001  # Bounded by clip norm
+        # Run local DP training step
+        res_train = client.post("/api/learning/train-local", headers=headers_e, json={"epochs": 1, "learning_rate": 0.05})
+        assert res_train.status_code == 200, res_train.text
+        train_data = res_train.json()
+        assert train_data["status"] == "success"
+        assert train_data["data_source"] == "REAL"
+        assert train_data["cases_trained"] >= 1
+        assert "privacy_proof_hash" in train_data
+        assert "epsilon_consumed" in train_data
+        assert train_data["epsilon_consumed"] > 0
+
+        # Verify audit log contains entry
+        res_audit = client.get("/api/learning/audit", headers=headers_e)
+        assert res_audit.status_code == 200
+        audit_data = res_audit.json()
+        assert len(audit_data["audit_trail"]) > 0
+        latest_entry = audit_data["audit_trail"][0]
+        assert latest_entry["l2_grad_norm_after_clip"] <= 1.0001  # Bounded by clip norm
+    finally:
+        shutil.rmtree(case_dir, ignore_errors=True)
 
 
 def test_dp_sgd_mathematical_guarantees():
