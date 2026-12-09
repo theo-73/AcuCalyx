@@ -66,9 +66,22 @@
   };
 
   // Switch doctor credential
-  window.portalSwitchDoctor = async function (username, password = 'password123') {
+  window.portalSwitchDoctor = async function (username, password) {
     if (window.__acucalyxApp?.doctorModal) {
       await window.__acucalyxApp.doctorModal.switchDoctor(username, password);
+      return;
+    }
+    if (!password) {
+      const userEl = document.getElementById('login-username');
+      const passEl = document.getElementById('login-password');
+      if (userEl) userEl.value = username || '';
+      if (passEl) {
+        passEl.value = '';
+        passEl.focus();
+      }
+      if (window.showToast) {
+        window.showToast(`Enter password for ${username} to sign in.`, 'info');
+      }
       return;
     }
     try {
@@ -88,14 +101,17 @@
     } catch (err) {
       if (window.showToast) {
         window.showToast(`Doctor switch error: ${err.message}`, 'error');
-      } else {
-        alert(`Doctor switch error: ${err.message}`);
       }
     }
   };
 
   window.portalOpenLogin = function () {
+    const slot = document.getElementById('auth-modal-slot');
     const modal = document.getElementById('modal-doctor-login');
+    if (!slot || slot.children.length === 0) {
+      window.portalNavigateTo('login');
+      return;
+    }
     if (modal) modal.style.display = 'flex';
   };
 
@@ -104,11 +120,30 @@
     if (modal) modal.style.display = 'none';
   };
 
-  window.portalLogout = function () {
+  window.portalLogout = async function () {
+    if (window.__acucalyxAuthService && typeof window.__acucalyxAuthService.logout === 'function') {
+      await window.__acucalyxAuthService.logout({ redirect: true });
+      return;
+    }
     localStorage.removeItem(AUTH_STORAGE_KEY);
     window.dispatchEvent(new CustomEvent('acucalyx:doctor-changed', { detail: null }));
-    window.portalNavigateTo('dashboard');
+    window.portalNavigateTo('landing');
   };
+
+  function notifyPortal(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+      window.showToast(message, type);
+      return;
+    }
+    const toast = document.createElement('div');
+    toast.className = `clinical-toast toast-${type} visible`;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => {
+      toast.classList.remove('visible');
+      setTimeout(() => toast.remove(), 300);
+    }, 3500);
+  }
 
   window.portalTrainLocalFL = async function () {
     const btn = document.getElementById('btn-train-fl-local');
@@ -119,25 +154,19 @@
     try {
       const token = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || '{}')?.token;
       const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token && token !== 'DEMO_DEFAULT_TOKEN') {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
 
       const res = await fetch('/api/learning/train-local', { method: 'POST', headers });
       if (!res.ok) throw new Error('Training request rejected');
       const data = await res.json();
-      if (window.showToast) {
-        window.showToast(`Differentially Private update committed! Proof: ${data.privacy_proof_hash}`, 'success');
-      } else {
-        alert(`Differentially Private update committed! Proof: ${data.privacy_proof_hash}`);
-      }
+      notifyPortal(`Differentially Private update committed! Proof: ${data.privacy_proof_hash}`, 'success');
       if (window.__acucalyxApp?.router?.currentRoute === 'learning') {
         window.__acucalyxApp.router.handleHashChange();
       }
     } catch (err) {
-      if (window.showToast) {
-        window.showToast(`Training error: ${err.message}`, 'error');
-      } else {
-        alert(`Training error: ${err.message}`);
-      }
+      notifyPortal(`Training error: ${err.message}`, 'error');
     } finally {
       if (btn) {
         btn.disabled = false;
