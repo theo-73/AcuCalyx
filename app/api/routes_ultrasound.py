@@ -12,9 +12,8 @@ Provides:
 
 import io
 import json
-from pathlib import Path
 import threading
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 from fastapi import APIRouter, HTTPException, Query, Response
 import numpy as np
@@ -22,20 +21,12 @@ from PIL import Image
 
 from acucalyx.ultrasound.probe_profile import (
     CURVILINEAR_C5_2,
-    LINEAR_L12_4,
     STANDARD_PROBES,
-    TransducerProfile,
     UltrasoundProbePose,
     get_ultrasound_probe,
 )
-from acucalyx.ultrasound.needle_ultrasound import (
-    calculate_needle_acoustic_visibility,
-    NAVICategory,
-)
-from acucalyx.ultrasound.acoustic_window import (
-    evaluate_flank_acoustic_window,
-    AcousticWindowCategory,
-)
+from acucalyx.ultrasound.needle_ultrasound import calculate_needle_acoustic_visibility
+from acucalyx.ultrasound.acoustic_window import evaluate_flank_acoustic_window
 from acucalyx.ultrasound.position_uncertainty import (
     OperativePosition,
     PatientHabitus,
@@ -43,17 +34,13 @@ from acucalyx.ultrasound.position_uncertainty import (
     StratifiedPositioningCovarianceEngine,
     evaluate_monte_carlo_hazard_clearance,
 )
-from acucalyx.ultrasound.bmode_simulator import (
-    BModeUltrasoundSimulator,
-    generate_simulated_bmode_ultrasound,
-)
+from acucalyx.ultrasound.bmode_simulator import BModeUltrasoundSimulator
 from acucalyx.ultrasound.reference_registry import (
     PCNLUltrasoundReferenceRegistry,
     STANDARD_DUAL_MODAL_PHANTOM_SPEC,
 )
-from acucalyx.ingestion.dicom import load_dicom_series
-from acucalyx.ingestion.nifti import load_research_nifti
-from app.api.case_store import get_case_dir, resolve_case_input_path, validate_case_id
+from app.api.case_store import get_case_dir, validate_case_id
+from app.api.volume_cache import load_or_get_case_volume
 
 _US_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent simulated ultrasound tasks
 
@@ -235,7 +222,6 @@ def get_simulated_bmode_image(
     current_depth = min(insertion_depth_mm, traj_len)
 
     # Check if active CT volume is cached, else load from disk on cache miss
-    from app.api.main import get_cached_volume, set_cached_volume
     meta = _load_case_meta_optional(case_id)
 
     if not _US_SEMAPHORE.acquire(blocking=False):
@@ -244,27 +230,20 @@ def get_simulated_bmode_image(
             detail="Server busy: Maximum concurrent ultrasound simulations active. Please retry shortly."
         )
     try:
-        cached = get_cached_volume(case_id)
-        if cached is None:
-            input_path = resolve_case_input_path(case_id, meta) if meta else (get_case_dir(case_id) / "raw" / "phantom.nii.gz")
-            if input_path.exists():
-                if input_path.is_dir():
-                    dcm_res = load_dicom_series(input_path)
-                    vol_loaded, spatial_loaded = dcm_res.volume_hu, dcm_res.spatial_orientation
-                else:
-                    nii_res = load_research_nifti(input_path)
-                    vol_loaded, spatial_loaded = nii_res.volume_hu, nii_res.spatial_orientation
-                set_cached_volume(case_id, vol_loaded, spatial_loaded)
-                cached = {"volume": vol_loaded, "spatial": spatial_loaded}
+        loaded = load_or_get_case_volume(
+            case_id,
+            meta if meta else None,
+            default_filename="phantom.nii.gz",
+            raise_on_missing=False,
+        )
 
         sim = BModeUltrasoundSimulator(
             probe=probe,
             dynamic_range_db=dynamic_range_db,
         )
 
-        if cached is not None and "volume" in cached and "spatial" in cached:
-            vol = cached["volume"]
-            spatial = cached["spatial"]
+        if loaded is not None:
+            vol, spatial = loaded
             # BModeUltrasoundSimulator expects (Z, Y, X) whereas loaded CT volumes are (Y, X, Z)
             vol_zyx = np.transpose(vol, (2, 0, 1))
             dz = float(spatial.spacing[2]) if hasattr(spatial, "spacing") else getattr(spatial, "slice_thickness", 1.0)

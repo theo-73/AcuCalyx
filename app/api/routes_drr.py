@@ -9,9 +9,7 @@ Implements Step 4.09 of Phase 4 (Frozen v4.1):
 
 import io
 import json
-from pathlib import Path
 import threading
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Response
 import numpy as np
@@ -38,9 +36,8 @@ from acucalyx.fluoroscopy.virtual_contrast import (
     apply_virtual_contrast_to_volume,
 )
 from acucalyx.geometry.transforms import LineSegment3D
-from acucalyx.ingestion.dicom import load_dicom_series
-from acucalyx.ingestion.nifti import load_research_nifti
-from app.api.case_store import get_case_dir, validate_case_id, resolve_case_input_path
+from app.api.case_store import get_case_dir
+from app.api.volume_cache import load_or_get_case_volume
 
 _DRR_SEMAPHORE = threading.Semaphore(3)  # Throttle concurrent raycast tasks
 
@@ -68,37 +65,7 @@ def _load_case_data_and_candidate(case_id: str, candidate_id: str):
     if not cand:
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
 
-    input_path = resolve_case_input_path(case_id, meta)
-    
-    # Check if active volume cache from main module has this case
-    try:
-        from app.api.main import get_cached_volume, set_cached_volume
-        cached = get_cached_volume(case_id)
-    except Exception:
-        cached = None
-
-    if cached is not None:
-        volume = cached["volume"]
-        spatial = cached["spatial"]
-    else:
-        if not input_path.exists():
-            raise HTTPException(
-                status_code=404,
-                detail=f"Source imaging path not found for case '{case_id}'."
-            )
-        if input_path.is_dir():
-            dcm_res = load_dicom_series(input_path)
-            volume = dcm_res.volume_hu
-            spatial = dcm_res.spatial_orientation
-        else:
-            nii_res = load_research_nifti(input_path)
-            volume = nii_res.volume_hu
-            spatial = nii_res.spatial_orientation
-        try:
-            from app.api.main import set_cached_volume
-            set_cached_volume(case_id, volume, spatial)
-        except Exception:
-            pass
+    volume, spatial = load_or_get_case_volume(case_id, meta)
 
     entry = np.array(cand["entry_point_lps"], dtype=np.float64)
     target = np.array(cand["target_point_lps"], dtype=np.float64)

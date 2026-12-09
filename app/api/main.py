@@ -11,7 +11,6 @@ Implements Step 16 of AcuCalyx v2.1:
 - Cryptographic SHA-256 case provenance tracking
 """
 
-from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 import io
@@ -22,17 +21,18 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import threading
 from typing import Any, Dict, List, Literal, Optional
 import zipfile
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 import numpy as np
 from PIL import Image, ImageDraw
+from starlette.concurrency import run_in_threadpool
 
-from acucalyx.audit.provenance import compute_sha256_file
 from acucalyx.cybersecurity.phi_guard import PHIGuard
 from acucalyx.pipeline import run_planning_pipeline, PlanningPipelineResult, SegmentationMethod
 from acucalyx.geometry.transforms import LineSegment3D
@@ -40,37 +40,37 @@ from acucalyx.synthetic.phantom_generator import generate_synthetic_pcnl_phantom
 from app.api.case_store import (
     CASES_DIR,
     get_case_dir,
-    get_case_meta_path,
     load_case_meta,
     save_case_meta,
     log_case_audit_event,
-    validate_case_id,
     enrich_case_patient_metadata,
     resolve_case_input_path,
     verify_case_access,
     case_rmw_lock,
     _atomic_replace_with_retry,
 )
+from app.api.volume_cache import (
+    MAX_CACHED_VOLUMES,
+    MAX_CACHED_VOLUME_BYTES,
+    _ACTIVE_VOLUMES,
+    _ACTIVE_VOLUMES_LOCK,
+    clear_cached_volumes,
+    evict_cached_volume,
+    get_cached_volume,
+    load_or_get_case_volume,
+    set_cached_volume,
+)
 from app.api.auth import Doctor, get_current_doctor, DATA_DIR, DOCTORS_FILE, DEFAULT_DOCTORS
 from app.api.schemas import (
     CaseState, CaseSummaryResponse, CaseUpdateRequest, CaseUploadResponse,
     PlanGenerationRequest, TrajectorySelectionRequest, ManualOverrideRequest,
-    QualityGateSummary, StoneMetricItem, CandidateTrajectoryItem,
-    HazardClearanceItem, MonteCarloItem, FluoroscopyViewData,
+    StoneMetricItem, CandidateTrajectoryItem,
+    HazardClearanceItem, MonteCarloItem,
     MetricValue, CandidateComparisonItem, CandidateComparisonMatrixResponse
 )
 
 logger = logging.getLogger("acucalyx.api")
 logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
-
-from fastapi.security import APIKeyHeader, HTTPBearer, HTTPAuthorizationCredentials
-from fastapi import Depends, Security
-
-API_KEY_HEADER = APIKeyHeader(name="X-AcuCalyx-API-Key", auto_error=False)
-BEARER_AUTH = HTTPBearer(auto_error=False)
-
-
-# Deprecated get_authenticated_clinician removed in favor of verify_case_access and get_current_doctor
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIR = BASE_DIR / "app" / "frontend"
@@ -88,8 +88,7 @@ async def lifespan(application: FastAPI):
     try:
         yield
     finally:
-        with _ACTIVE_VOLUMES_LOCK:
-            _ACTIVE_VOLUMES.clear()
+        clear_cached_volumes()
         logger.info("AcuCalyx API shutdown complete; cleared active volume cache.")
 
 
@@ -151,55 +150,7 @@ async def security_and_cache_headers(request, call_next):
     return response
 
 
-# In-memory thread-safe bounded LRU cache for active volumes (max 3 cases to prevent OOM)
-import threading
-from starlette.concurrency import run_in_threadpool
-
-MAX_CACHED_VOLUMES = 3
-MAX_CACHED_VOLUME_BYTES = 1024 * 1024 * 1024  # 1 GB memory ceiling (Tier 2, Issue 2.2)
-_ACTIVE_VOLUMES: OrderedDict[str, Dict[str, Any]] = OrderedDict()
-_ACTIVE_VOLUMES_LOCK = threading.Lock()
 _PLANNING_SEMAPHORE = threading.Semaphore(2)  # F-20: Maximum 2 concurrent heavy 3D planning pipelines
-
-
-def _get_active_volumes_bytes() -> int:
-    total = 0
-    for item in _ACTIVE_VOLUMES.values():
-        v = item.get("volume")
-        if hasattr(v, "nbytes"):
-            total += v.nbytes
-    return total
-
-
-def get_cached_volume(case_id: str) -> Optional[Dict[str, Any]]:
-    """Retrieves volume from cache and updates LRU recency position."""
-    with _ACTIVE_VOLUMES_LOCK:
-        if case_id in _ACTIVE_VOLUMES:
-            _ACTIVE_VOLUMES.move_to_end(case_id)
-            return _ACTIVE_VOLUMES[case_id]
-        return None
-
-
-def set_cached_volume(case_id: str, vol: np.ndarray, spatial: Any) -> None:
-    """Stores volume in LRU cache, evicting least recently accessed case if count or byte ceiling exceeded."""
-    with _ACTIVE_VOLUMES_LOCK:
-        if case_id in _ACTIVE_VOLUMES:
-            _ACTIVE_VOLUMES.move_to_end(case_id)
-        else:
-            incoming_bytes = getattr(vol, "nbytes", 0)
-            while _ACTIVE_VOLUMES and (
-                len(_ACTIVE_VOLUMES) >= MAX_CACHED_VOLUMES
-                or (_get_active_volumes_bytes() + incoming_bytes > MAX_CACHED_VOLUME_BYTES)
-            ):
-                evicted_id, _ = _ACTIVE_VOLUMES.popitem(last=False)
-                logger.info(f"LRU Cache Eviction: Cleared volume memory for case {evicted_id}")
-        _ACTIVE_VOLUMES[case_id] = {"volume": vol, "spatial": spatial}
-
-
-def evict_cached_volume(case_id: str) -> None:
-    """Removes a case's volume from the in-memory LRU cache if present."""
-    with _ACTIVE_VOLUMES_LOCK:
-        _ACTIVE_VOLUMES.pop(case_id, None)
 
 
 
@@ -1446,26 +1397,7 @@ def get_mpr_slice(
     and synchronized 3D-to-2D physical LPS reticle cursor.
     """
     meta = load_case_meta(case_id)
-    input_path = resolve_case_input_path(case_id, meta)
-    if not input_path.exists():
-        raise HTTPException(status_code=404, detail="Source imaging path not found on server.")
-
-    cached = get_cached_volume(case_id)
-    if cached is None:
-        if input_path.is_dir():
-            from acucalyx.ingestion.dicom import load_dicom_series
-            res = load_dicom_series(input_path)
-            vol = res.volume_hu
-            spatial = res.spatial_orientation
-        else:
-            from acucalyx.ingestion.nifti import load_research_nifti
-            res = load_research_nifti(input_path)
-            vol = res.volume_hu
-            spatial = res.spatial_orientation
-        set_cached_volume(case_id, vol, spatial)
-    else:
-        vol = cached["volume"]
-        spatial = cached["spatial"]
+    vol, spatial = load_or_get_case_volume(case_id, meta)
 
     rows, cols, slices = vol.shape
 
@@ -1563,24 +1495,7 @@ def convert_lps_to_mpr_slice(
     and pixel coordinates across Axial, Coronal, and Sagittal planes.
     """
     meta = load_case_meta(case_id)
-    input_path = resolve_case_input_path(case_id, meta)
-    if not input_path.exists():
-        raise HTTPException(status_code=404, detail="Source imaging path not found on server.")
-
-    cached = get_cached_volume(case_id)
-    if cached is None:
-        if input_path.is_dir():
-            from acucalyx.ingestion.dicom import load_dicom_series
-            res = load_dicom_series(input_path)
-        else:
-            from acucalyx.ingestion.nifti import load_research_nifti
-            res = load_research_nifti(input_path)
-        set_cached_volume(case_id, res.volume_hu, res.spatial_orientation)
-        vol = res.volume_hu
-        spatial = res.spatial_orientation
-    else:
-        vol = cached["volume"]
-        spatial = cached["spatial"]
+    vol, spatial = load_or_get_case_volume(case_id, meta)
 
     rows, cols, slices = vol.shape
     p_lps = np.array([x, y, z], dtype=np.float64)
@@ -1815,7 +1730,7 @@ def _ensure_planning_report(case_id: str) -> Path:
     with open(c_file, "r") as f:
         c_data = json.load(f)
 
-    from acucalyx.audit.provenance import CaseProvenanceRecord, create_provenance_record
+    from acucalyx.audit.provenance import create_provenance_record
     from acucalyx.ingestion.quality_gate import QualityGateResult
     from acucalyx.collecting_system.visibility_gate import PCSVisibilityResult, PCSVisibilityState
     from acucalyx.stones.volumetry import StoneMorphometry
