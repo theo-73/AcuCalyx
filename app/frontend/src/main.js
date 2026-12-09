@@ -5,6 +5,8 @@
 
 import { authService } from './services/auth.js';
 import { caseService } from './services/caseService.js';
+import { learningService } from './services/learningService.js';
+import { installAuthenticatedFetchInterceptor, registerGlobalBridges } from './utils/network.js';
 import { Sidebar } from './components/Sidebar.js';
 import { Topbar } from './components/Topbar.js';
 import { Modal } from './components/Modals/Modal.js';
@@ -17,16 +19,20 @@ import { LandingView } from './views/LandingView.js';
 import { LoginView } from './views/LoginView.js';
 import { DashboardView } from './views/DashboardView.js';
 import { PatientDirectoryView } from './views/PatientDirectoryView.js';
+import { CaseDetailView } from './views/CaseDetailView.js';
 import { CockpitView } from './views/CockpitView.js';
 import { WorkbenchView } from './views/WorkbenchView.js';
 import { LearningView } from './views/LearningView.js';
 import { UsabilityView } from './views/UsabilityView.js';
 import { ValidationView } from './views/ValidationView.js';
+import { TeamView } from './views/TeamView.js';
 import { SettingsView } from './views/SettingsView.js';
 
 import { Router } from './router/Router.js';
 import { AcuCalyxViewer3D } from './viewport/Viewer3D.js';
 import { AcuCalyxMPRViewer } from './viewport/MPRViewer.js';
+
+installAuthenticatedFetchInterceptor();
 
 class AcuCalyxApplication {
   constructor() {
@@ -60,17 +66,27 @@ class AcuCalyxApplication {
       login: new LoginView(this.doctorModal),
       dashboard: new DashboardView(),
       cases: new PatientDirectoryView(),
+      'case-detail': new CaseDetailView(),
       cockpit: new CockpitView(),
       workbench: new WorkbenchView(),
       learning: new LearningView(),
       usability: new UsabilityView(),
       validation: new ValidationView(),
+      team: new TeamView(),
       settings: new SettingsView()
     };
     this.views = views;
 
-    // 4. Initialize Router
+    // 4. Initialize Router & Unified Global Bridges (consolidating legacy globals)
     this.router = new Router(views, this.topbar);
+    registerGlobalBridges({
+      authService,
+      learningService,
+      router: this.router,
+      showToast,
+      openModal: (id) => Modal.open(id),
+      closeModal: (id) => Modal.close(id)
+    });
 
     // 5. Initialize 3D WebGL and 2D MPR Viewports if container exists
     const threeContainer = document.getElementById('three-container');
@@ -122,7 +138,7 @@ class AcuCalyxApplication {
       this.router.navigate('cockpit');
     };
 
-    window.selectTrajectory = async (candId) => {
+    window.selectTrajectory = async (candId, options = {}) => {
       const caseId = caseService.currentCaseId || window.currentCaseId;
       if (!candId) return;
 
@@ -154,8 +170,9 @@ class AcuCalyxApplication {
         this.views.cockpit.loadEndoscopyData(caseId, candId);
       }
 
-      // 4. Persist selection via backend service
-      if (caseId) {
+      // 4. Persist selection via backend service only on explicit non-stale selection
+      const isStale = Boolean(caseService.currentMeta?.is_stale || window.currentCaseMeta?.is_stale);
+      if (caseId && options.persist !== false && !isStale) {
         try {
           await caseService.selectTrajectory(caseId, candId);
           showToast(`Selected access tract: ${candId}`, 'info');

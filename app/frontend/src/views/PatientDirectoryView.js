@@ -25,6 +25,7 @@ export class PatientDirectoryView {
     if (!this.container) return;
     try {
       this.cachedCases = await caseService.listCases();
+      window.__acucalyxApp?.sidebar?.updatePatientCount(this.cachedCases.length);
       this.filterAndRender();
     } catch (err) {
       console.warn('Patient directory fetch error:', err);
@@ -74,7 +75,7 @@ export class PatientDirectoryView {
         : (c.patient_age != null ? `${c.patient_age}y` : (c.patient_sex || 'Demographics N/A'));
 
       return `
-        <div class="patient-card ${isSelected ? 'selected' : ''}" data-case-id="${safeCaseId}" onclick="window.portalSelectCaseAndRehearse(this.dataset.caseId)">
+        <div class="patient-card ${isSelected ? 'selected' : ''}" tabindex="0" role="button" aria-label="Inspect case dossier ${safeCaseId}" data-case-id="${safeCaseId}" onclick="window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId));}">
           <div class="patient-card-header">
             <div>
               <span class="patient-mrn">${safePtId}</span>
@@ -94,7 +95,10 @@ export class PatientDirectoryView {
 
           <div class="patient-card-footer">
             <span class="doctor-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:middle;margin-right:4px;"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>${safeOwner}</span>
-            <button class="btn btn-xs btn-outline">Rehearse →</button>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button type="button" class="btn btn-xs" data-case-id="${safeCaseId}" onclick="event.stopPropagation(); window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))">Dossier</button>
+              <button type="button" class="btn btn-xs btn-outline" data-case-id="${safeCaseId}" onclick="event.stopPropagation(); window.portalSelectCaseAndRehearse(this.dataset.caseId)">Rehearse →</button>
+            </div>
           </div>
         </div>
       `;

@@ -29,6 +29,10 @@ class CaseService {
     this.notify('case_cleared', null);
   }
 
+  clearSelection() {
+    this.resetSession();
+  }
+
   subscribe(callback) {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
@@ -59,11 +63,23 @@ class CaseService {
   }
 
   async getCaseStatus(caseId) {
+    const switchedCase = this.currentCaseId !== caseId;
     const status = await api.get(`/api/cases/${caseId}/status`);
     this.currentCaseId = caseId;
     window.currentCaseId = caseId;
     this.currentMeta = status;
     window.currentCaseMeta = status;
+    if (switchedCase) {
+      this.currentCandidates = [];
+      this.currentSelectedCandidateId = status.active_candidate_id || null;
+      if (typeof window !== 'undefined') {
+        window.currentCandidates = [];
+        window.selectedCandidateId = this.currentSelectedCandidateId;
+        window.activeTrajectoryId = this.currentSelectedCandidateId;
+      }
+    } else if (status.active_candidate_id) {
+      this.currentSelectedCandidateId = status.active_candidate_id;
+    }
     this.notify('case_selected', status);
     return status;
   }
@@ -97,7 +113,43 @@ class CaseService {
   }
 
   async getCaseProvenance(caseId) {
-    return api.get(`/api/cases/${caseId}/provenance`);
+    return api.get(`/api/cases/${encodeURIComponent(caseId)}/provenance`);
+  }
+
+  async getQuality(caseId) {
+    return api.get(`/api/cases/${encodeURIComponent(caseId)}/quality`);
+  }
+
+  async getStones(caseId) {
+    return api.get(`/api/cases/${encodeURIComponent(caseId)}/stones`);
+  }
+
+  async getNephrolithometry(caseId) {
+    return api.get(`/api/cases/${encodeURIComponent(caseId)}/nephrolithometry`);
+  }
+
+  async updateCase(caseId, payload) {
+    const res = await api.patch(`/api/cases/${encodeURIComponent(caseId)}`, payload);
+    if (this.currentCaseId === caseId) {
+      this.currentMeta = res;
+      if (typeof window !== 'undefined') window.currentCaseMeta = res;
+    }
+    this.notify('case_updated', res);
+    return res;
+  }
+
+  async deleteCase(caseId) {
+    const res = await api.delete(`/api/cases/${encodeURIComponent(caseId)}`);
+    if (this.currentCaseId === caseId) {
+      this.clearSelection();
+    } else {
+      this.notify('case_deleted', { case_id: caseId });
+    }
+    return res;
+  }
+
+  async getAuditTrail(caseId) {
+    return api.get(`/api/cases/${encodeURIComponent(caseId)}/audit-trail`);
   }
 }
 

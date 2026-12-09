@@ -91,6 +91,10 @@
     let currentVerifiedLaterality = null;
 
     function applyAppTheme(theme) {
+      if (typeof window.__acucalyxModularStartup !== 'undefined' && typeof window.applyAppTheme === 'function' && window.applyAppTheme !== applyAppTheme) {
+        window.applyAppTheme(theme);
+        return;
+      }
       document.documentElement.setAttribute('data-theme', theme);
       const sel = document.getElementById('theme-select');
       if (sel && sel.value !== theme) sel.value = theme;
@@ -99,13 +103,17 @@
         window.viewer3d.setTheme(theme);
       }
     }
-    window.applyAppTheme = applyAppTheme;
+    if (typeof window.applyAppTheme !== 'function') {
+      window.applyAppTheme = applyAppTheme;
+    }
 
     document.addEventListener('DOMContentLoaded', async () => {
-      // 0. Initialize Theme
+      // 0. Initialize Theme if ES module hasn't already initialized it
       let savedTheme = 'hybrid';
       try { savedTheme = localStorage.getItem('acucalyx_theme') || 'hybrid'; } catch(e) {}
-      applyAppTheme(savedTheme);
+      if (!document.documentElement.getAttribute('data-theme')) {
+        applyAppTheme(savedTheme);
+      }
 
       // 1. Initialize Viewers safely with race condition protection (Bug 0.1)
       function initCockpitViewports() {
@@ -290,14 +298,16 @@
 
       window.__cockpitWorkflowAttached = true;
 
-      // Load initial cases only when an authenticated session is present
-      try {
-        const authRaw = localStorage.getItem('acucalyx_doctor_auth');
-        const parsed = authRaw ? JSON.parse(authRaw) : null;
-        if (parsed?.token && parsed.token !== 'DEMO_DEFAULT_TOKEN') {
-          await loadCasesList();
-        }
-      } catch (_) {}
+      // Load initial cases only as legacy fallback when src/main.js did not bootstrap
+      if (!window.__acucalyxModularStartup) {
+        try {
+          const authRaw = localStorage.getItem('acucalyx_doctor_auth');
+          const parsed = authRaw ? JSON.parse(authRaw) : null;
+          if (parsed?.token && parsed.token !== 'DEMO_DEFAULT_TOKEN') {
+            await loadCasesList();
+          }
+        } catch (_) {}
+      }
     });
 
     async function loadCasesList() {
@@ -361,7 +371,9 @@
         poseEl.style.color = poseConfirmed ? 'var(--accent-teal)' : '#a78bfa';
       }
 
-      mprViewer.setCase(caseId);
+      if (meta.has_imaging !== false) {
+        mprViewer.setCase(caseId);
+      }
       viewer3d.clearScene();
 
       // If already planned, fetch artifacts; otherwise load full anatomical baseline
@@ -460,22 +472,33 @@
       }
     }
 
-    async function loadAnatomicalMeshesOnly(caseId) {
-      const warnBadge = document.getElementById('synthetic-mesh-warning');
-      if (warnBadge) warnBadge.style.display = 'block';
+    async function loadAnatomyMeshes(caseId) {
+      const avail = Array.isArray(currentCaseMeta?.available_meshes)
+        ? new Set(currentCaseMeta.available_meshes)
+        : null;
+      const meshSpecs = [
+        ['kidney', 'kidney', 0.98, false],
+        ['renal_capsule', 'renal_capsule', 0.85, false],
+        ['medulla_pyramids', 'medulla_pyramids', 0.95, false],
+        ['collecting_system', 'collecting_system', 0.95, false],
+        ['renal_arteries', 'renal_arteries', 0.95, false],
+        ['renal_veins', 'renal_veins', 0.90, false],
+        ['renal_nerves', 'renal_nerves', 0.95, false],
+        ['nephron_unit', 'nephrons', 0.90, false],
+        ['stones', 'stones', 1.0, false],
+        ['renal_sinus_fat', 'renal_sinus_fat', 0.95, true],
+        ['colon', 'colon', 0.22, true],
+        ['ribs', 'ribs', 0.50, true]
+      ];
       viewer3d.clearScene();
-      await viewer3d.loadMesh(caseId, 'kidney', 'kidney', 0.98);
-      await viewer3d.loadMesh(caseId, 'renal_capsule', 'renal_capsule', 0.85);
-      await viewer3d.loadMesh(caseId, 'medulla_pyramids', 'medulla_pyramids', 0.95);
-      await viewer3d.loadMesh(caseId, 'collecting_system', 'collecting_system', 0.95);
-      await viewer3d.loadMesh(caseId, 'renal_arteries', 'renal_arteries', 0.95);
-      await viewer3d.loadMesh(caseId, 'renal_veins', 'renal_veins', 0.90);
-      await viewer3d.loadMesh(caseId, 'renal_nerves', 'renal_nerves', 0.95);
-      await viewer3d.loadMesh(caseId, 'nephron_unit', 'nephrons', 0.90);
-      await viewer3d.loadMesh(caseId, 'stones', 'stones', 1.0);
-      try { await viewer3d.loadMesh(caseId, 'renal_sinus_fat', 'renal_sinus_fat', 0.95); } catch(e) {}
-      try { await viewer3d.loadMesh(caseId, 'colon', 'colon', 0.22); } catch(e) {}
-      try { await viewer3d.loadMesh(caseId, 'ribs', 'ribs', 0.50); } catch(e) {}
+      for (const [stem, layerKey, opacity, optional] of meshSpecs) {
+        if (avail && !avail.has(stem)) continue;
+        if (optional) {
+          try { await viewer3d.loadMesh(caseId, stem, layerKey, opacity); } catch (e) {}
+        } else {
+          await viewer3d.loadMesh(caseId, stem, layerKey, opacity);
+        }
+      }
 
       // Synchronize layer visibility with checkboxes
       const organCheckboxMap = {
@@ -497,6 +520,12 @@
           viewer3d.setLayerVisibility(organKey, el.checked);
         }
       });
+    }
+
+    async function loadAnatomicalMeshesOnly(caseId) {
+      const warnBadge = document.getElementById('synthetic-mesh-warning');
+      if (warnBadge) warnBadge.style.display = 'block';
+      await loadAnatomyMeshes(caseId);
     }
 
     async function loadCaseArtifacts(caseId) {
@@ -542,40 +571,7 @@
           warnBadge.style.display = 'none';
         }
       }
-      viewer3d.clearScene();
-      await viewer3d.loadMesh(caseId, 'kidney', 'kidney', 0.98);
-      await viewer3d.loadMesh(caseId, 'renal_capsule', 'renal_capsule', 0.85);
-      await viewer3d.loadMesh(caseId, 'medulla_pyramids', 'medulla_pyramids', 0.95);
-      await viewer3d.loadMesh(caseId, 'collecting_system', 'collecting_system', 0.95);
-      await viewer3d.loadMesh(caseId, 'renal_arteries', 'renal_arteries', 0.95);
-      await viewer3d.loadMesh(caseId, 'renal_veins', 'renal_veins', 0.90);
-      await viewer3d.loadMesh(caseId, 'renal_nerves', 'renal_nerves', 0.95);
-      await viewer3d.loadMesh(caseId, 'nephron_unit', 'nephrons', 0.90);
-      await viewer3d.loadMesh(caseId, 'stones', 'stones', 1.0);
-      try { await viewer3d.loadMesh(caseId, 'renal_sinus_fat', 'renal_sinus_fat', 0.95); } catch(e) {}
-      try { await viewer3d.loadMesh(caseId, 'colon', 'colon', 0.22); } catch(e) {}
-      try { await viewer3d.loadMesh(caseId, 'ribs', 'ribs', 0.50); } catch(e) {}
-
-      // Synchronize layer visibility with checkboxes
-      const organCheckboxMap = {
-        'kidney': 'layer-kidney',
-        'renal_capsule': 'layer-capsule',
-        'medulla_pyramids': 'layer-pyramids',
-        'collecting_system': 'layer-collecting',
-        'renal_arteries': 'layer-arteries',
-        'renal_veins': 'layer-veins',
-        'renal_nerves': 'layer-nerves',
-        'nephrons': 'layer-nephrons',
-        'stones': 'layer-stones',
-        'colon': 'layer-colon',
-        'ribs': 'layer-ribs'
-      };
-      Object.entries(organCheckboxMap).forEach(([organKey, elId]) => {
-        const el = document.getElementById(elId);
-        if (el) {
-          viewer3d.setLayerVisibility(organKey, el.checked);
-        }
-      });
+      await loadAnatomyMeshes(caseId);
 
       // Trajectories
       currentCandidates.forEach((c, idx) => {
@@ -583,7 +579,7 @@
       });
 
       if (currentCandidates.length > 0) {
-        selectTrajectory(currentCandidates[0].candidate_id);
+        selectTrajectory(currentCandidates[0].candidate_id, { persist: false });
       }
     }
 
@@ -1521,18 +1517,48 @@
 
     // Interlock U1: Pre-Puncture Laterality Verification
     function openLateralityModal() {
-      if (!currentCaseId) {
+      const activeId = window.currentCaseId || currentCaseId;
+      if (!activeId) {
         window.showToast('Please load or create an active case first.', 'warning');
         return;
       }
-      document.getElementById('lat-case-id-display').innerText = currentCaseId;
-      const targetSide = document.getElementById('target-side-label').innerText.includes('RIGHT') ? 'RIGHT' : 'LEFT';
-      document.getElementById('lat-ct-side-display').innerText = `${targetSide} KIDNEY`;
-      document.getElementById('modal-laterality').style.display = 'flex';
+      currentCaseId = activeId;
+      if (window.currentCaseMeta && window.currentCaseMeta.case_id === activeId) {
+        currentCaseMeta = window.currentCaseMeta;
+      }
+      const idEl = document.getElementById('lat-case-id-display');
+      if (idEl) idEl.innerText = activeId;
+
+      const labelText = (currentCaseMeta?.case_id === activeId)
+        ? (document.getElementById('target-side-label')?.innerText || '')
+        : '';
+      const metaSide = (currentCaseMeta?.case_id === activeId ? (currentCaseMeta?.target_side || '') : '').toUpperCase();
+      const targetSide = metaSide
+        ? (metaSide === 'RIGHT' ? 'RIGHT' : 'LEFT')
+        : (labelText.includes('RIGHT') ? 'RIGHT' : 'LEFT');
+
+      const sideDisplayEl = document.getElementById('lat-ct-side-display');
+      if (sideDisplayEl) sideDisplayEl.innerText = `${targetSide} KIDNEY`;
+      const badgeEl = document.getElementById('lat-ct-badge');
+      if (badgeEl) badgeEl.innerText = targetSide;
+
+      const radio = document.querySelector(`input[name="lat-target-side"][value="${targetSide}"]`);
+      if (radio) radio.checked = true;
+
+      if (typeof window.openModal === 'function') {
+        window.openModal('modal-laterality');
+      } else {
+        document.getElementById('modal-laterality').style.display = 'flex';
+      }
     }
 
     async function submitLateralityConfirmation() {
-      if (!currentCaseId) return;
+      const activeId = window.currentCaseId || currentCaseId;
+      if (!activeId) return;
+      currentCaseId = activeId;
+      if (window.currentCaseMeta && window.currentCaseMeta.case_id === activeId) {
+        currentCaseMeta = window.currentCaseMeta;
+      }
       const isTwoStep = document.getElementById('check-twostep-confirm').checked;
       if (!isTwoStep) {
         window.showToast('Interlock U1 Violation: Explicit Two-Step confirmation signature required.', 'error', 4500);
@@ -1540,7 +1566,13 @@
       }
 
       const selectedSide = document.querySelector('input[name="lat-target-side"]:checked').value;
-      const ctSide = document.getElementById('target-side-label').innerText.includes('RIGHT') ? 'RIGHT' : 'LEFT';
+      const metaSide = (currentCaseMeta?.case_id === activeId ? (currentCaseMeta?.target_side || '') : '').toUpperCase();
+      const labelText = (currentCaseMeta?.case_id === activeId)
+        ? (document.getElementById('target-side-label')?.innerText || '')
+        : '';
+      const ctSide = metaSide
+        ? (metaSide === 'RIGHT' ? 'RIGHT' : 'LEFT')
+        : (labelText.includes('RIGHT') ? 'RIGHT' : 'LEFT');
       const landmarks = {
         spleen_left_quadrant: document.getElementById('check-landmark-spleen').checked,
         liver_right_quadrant: document.getElementById('check-landmark-liver').checked,
@@ -1548,7 +1580,7 @@
       };
 
       try {
-        const res = await fetch(`/api/usability/cases/${currentCaseId}/laterality-confirm`, {
+        const res = await fetch(`/api/usability/cases/${activeId}/laterality-confirm`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1569,19 +1601,36 @@
         currentVerifiedLaterality = (data.confirmed_side || selectedSide).toLowerCase();
         if (currentCaseMeta) {
           currentCaseMeta.target_side = currentVerifiedLaterality;
+          currentCaseMeta.laterality_confirmation = {
+            ...(currentCaseMeta.laterality_confirmation || {}),
+            is_verified: true,
+            confirmed_side: currentVerifiedLaterality
+          };
         }
-        document.getElementById('target-side-label').textContent = `${currentVerifiedLaterality.toUpperCase()} KIDNEY (U1 VERIFIED)`;
-        document.getElementById('modal-laterality').style.display = 'none';
+        if (window.currentCaseMeta) {
+          window.currentCaseMeta.target_side = currentVerifiedLaterality;
+          window.currentCaseMeta.laterality_confirmation = currentCaseMeta?.laterality_confirmation || {
+            is_verified: true,
+            confirmed_side: currentVerifiedLaterality
+          };
+        }
+        const targetLabel = document.getElementById('target-side-label');
+        if (targetLabel) targetLabel.textContent = `${currentVerifiedLaterality.toUpperCase()} KIDNEY (U1 VERIFIED)`;
+        if (typeof window.closeModal === 'function') {
+          window.closeModal('modal-laterality');
+        } else {
+          document.getElementById('modal-laterality').style.display = 'none';
+        }
         if (typeof window.showToast === 'function') {
           window.showToast(`Interlock U1 Passed: Laterality verified for ${data.confirmed_side} KIDNEY.`, 'success', 3500);
         }
-        // Auto-transition to Interlock U2 Operative Pose Gate if not yet confirmed
-        if (!currentCaseMeta?.surgical_position_confirmation?.is_confirmed) {
-          const posModal = document.getElementById('modal-position-confirm');
-          if (posModal) {
-            posModal.style.display = 'flex';
-            if (typeof loadPositionConfirmationData === 'function') loadPositionConfirmationData();
-          }
+        window.dispatchEvent(new CustomEvent('acucalyx:case-updated', {
+          detail: { caseId: activeId, type: 'laterality' }
+        }));
+        // Auto-transition to Interlock U2 Operative Pose Gate only when inside cockpit and U2 not yet confirmed
+        const cockpitActive = document.getElementById('view-cockpit')?.classList.contains('active');
+        if (cockpitActive && !currentCaseMeta?.surgical_position_confirmation?.is_confirmed) {
+          openPositionConfirmModal();
         }
       } catch (err) {
         window.showToast('Laterality check network error: ' + err.message, 'error', 4500);
@@ -1592,20 +1641,31 @@
     // Interlock U2: Surgical Patient Position & Orientation Gate
     // =========================================================================
     function openPositionConfirmModal() {
-      if (!currentCaseId) {
+      const activeId = window.currentCaseId || currentCaseId;
+      if (!activeId) {
         window.showToast('Please load or create an active case first.', 'warning');
         return;
       }
-      document.getElementById('pos-case-id-display').innerText = currentCaseId;
+      currentCaseId = activeId;
+      if (window.currentCaseMeta && window.currentCaseMeta.case_id === activeId) {
+        currentCaseMeta = window.currentCaseMeta;
+      }
+      const posCaseEl = document.getElementById('pos-case-id-display');
+      if (posCaseEl) posCaseEl.innerText = activeId;
       const ctTag = (currentCaseMeta && currentCaseMeta.patient_position_tag) ? currentCaseMeta.patient_position_tag : 'HFS (Head First Supine)';
-      document.getElementById('pos-ct-tag-display').innerText = ctTag;
+      const posTagEl = document.getElementById('pos-ct-tag-display');
+      if (posTagEl) posTagEl.innerText = ctTag;
 
       const confirmedPose = currentCaseMeta?.surgical_position_confirmation?.operative_position || 'PRONE_STANDARD';
       const rad = document.querySelector(`input[name="surgical-pose-opt"][value="${confirmedPose}"]`);
       if (rad) rad.checked = true;
       updatePoseTransformPreview(confirmedPose);
 
-      document.getElementById('modal-position-confirm').style.display = 'flex';
+      if (typeof window.openModal === 'function') {
+        window.openModal('modal-position-confirm');
+      } else {
+        document.getElementById('modal-position-confirm').style.display = 'flex';
+      }
     }
 
     function updatePoseTransformPreview(pose) {
@@ -1621,7 +1681,12 @@
     }
 
     async function submitPositionConfirmation() {
-      if (!currentCaseId) return;
+      const activeId = window.currentCaseId || currentCaseId;
+      if (!activeId) return;
+      currentCaseId = activeId;
+      if (window.currentCaseMeta && window.currentCaseMeta.case_id === activeId) {
+        currentCaseMeta = window.currentCaseMeta;
+      }
       const isClinicianSigned = document.getElementById('check-pos-twostep').checked;
       if (!isClinicianSigned) {
         window.showToast('Interlock U2 Violation: Clinician authorization signature checkbox is required.', 'error', 4500);
@@ -1632,7 +1697,7 @@
       const ctAcq = (currentCaseMeta && currentCaseMeta.patient_position_tag) ? currentCaseMeta.patient_position_tag : 'HFS';
 
       try {
-        const res = await fetch(`/api/usability/cases/${currentCaseId}/position-confirm`, {
+        const res = await fetch(`/api/usability/cases/${activeId}/position-confirm`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1663,8 +1728,15 @@
           poseEl.style.color = 'var(--accent-teal)';
         }
 
-        document.getElementById('modal-position-confirm').style.display = 'none';
+        if (typeof window.closeModal === 'function') {
+          window.closeModal('modal-position-confirm');
+        } else {
+          document.getElementById('modal-position-confirm').style.display = 'none';
+        }
         window.showToast(`Interlock U2 Passed: Position verified as ${selectedPose}`, 'success');
+        window.dispatchEvent(new CustomEvent('acucalyx:case-updated', {
+          detail: { caseId: currentCaseId, type: 'position' }
+        }));
       } catch (err) {
         window.showToast('Position verification network error: ' + err.message, 'error', 4500);
       }
@@ -1912,7 +1984,8 @@
         return;
       }
       try {
-        const res = await fetch(`/api/usability/cases/${currentCaseId}/verbal-card?carm_model=philips_zenition_70`);
+        const preferredCarm = encodeURIComponent(window.__acucalyxPreferences?.defaultCarm || 'philips_zenition_70');
+        const res = await fetch(`/api/usability/cases/${currentCaseId}/verbal-card?carm_model=${preferredCarm}`);
         if (!res.ok) {
           window.showToast('Could not generate verbal communication card.', 'error', 4000);
           return;
@@ -3024,6 +3097,8 @@
     window.openKeyframeLightbox = openKeyframeLightbox;
     window.openPdfModal = openPdfModal;
     window.switchRehearsalTab = switchRehearsalTab;
+    window.openLateralityModal = openLateralityModal;
+    window.openPositionConfirmModal = openPositionConfirmModal;
     window.submitPositionConfirmation = submitPositionConfirmation;
     window.switchEndoTab = switchEndoTab;
     window.loadEndoscopyData = loadEndoscopyData;
