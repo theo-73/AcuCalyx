@@ -70,7 +70,11 @@ from app.api.schemas import (
 )
 
 logger = logging.getLogger("acucalyx.api")
-logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(name)s: %(message)s")
+_log_level_name = os.getenv("ACUCALYX_LOG_LEVEL", "INFO").strip().upper()
+logging.basicConfig(
+    level=getattr(logging, _log_level_name, logging.INFO),
+    format="[%(asctime)s] %(levelname)s %(name)s: %(message)s",
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 FRONTEND_DIR = BASE_DIR / "app" / "frontend"

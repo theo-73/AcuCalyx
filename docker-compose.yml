@@ -4,17 +4,25 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: acucalyx_cds_engine
+    init: true
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
-      - ACUCALYX_ENV=production
-      - ACUCALYX_REQUIRE_AUTH=1
-      - ACUCALYX_AUTH_SECRET=${ACUCALYX_AUTH_SECRET:?Production Error: ACUCALYX_AUTH_SECRET must be set with openssl rand -hex 32}
-      - ACUCALYX_DEID_SECRET=${ACUCALYX_DEID_SECRET:?Production Error: ACUCALYX_DEID_SECRET must be set with openssl rand -hex 32}
-      - ACUCALYX_PROVENANCE_SECRET=${ACUCALYX_PROVENANCE_SECRET:-${ACUCALYX_AUTH_SECRET}}
-      - ACUCALYX_CORS_ORIGINS=${ACUCALYX_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
-      - ACUCALYX_LOG_LEVEL=INFO
+      ACUCALYX_ENV: "production"
+      ACUCALYX_REQUIRE_AUTH: "${ACUCALYX_REQUIRE_AUTH:-1}"
+      ACUCALYX_SERVE_DIST: "${ACUCALYX_SERVE_DIST:-1}"
+      ACUCALYX_AUTH_SECRET: "${ACUCALYX_AUTH_SECRET:?Set ACUCALYX_AUTH_SECRET via openssl rand -hex 32}"
+      ACUCALYX_DEID_SECRET: "${ACUCALYX_DEID_SECRET:?Set ACUCALYX_DEID_SECRET via openssl rand -hex 32}"
+      ACUCALYX_PROVENANCE_SECRET: "${ACUCALYX_PROVENANCE_SECRET:-${ACUCALYX_AUTH_SECRET}}"
+      ACUCALYX_CORS_ORIGINS: "${ACUCALYX_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}"
+      ACUCALYX_ADMIN_USERNAME: "${ACUCALYX_ADMIN_USERNAME:-}"
+      ACUCALYX_ADMIN_PASSWORD: "${ACUCALYX_ADMIN_PASSWORD:-}"
+      ACUCALYX_ALLOW_REGISTRATION: "${ACUCALYX_ALLOW_REGISTRATION:-0}"
+      ACUCALYX_DEMO_MODE: "${ACUCALYX_DEMO_MODE:-0}"
+      ACUCALYX_COOKIE_SECURE: "${ACUCALYX_COOKIE_SECURE:-}"
+      ACUCALYX_TRUSTED_PROXIES: "${ACUCALYX_TRUSTED_PROXIES:-}"
+      ACUCALYX_LOG_LEVEL: "${ACUCALYX_LOG_LEVEL:-INFO}"
     volumes:
       - ./data:/app/data
     healthcheck:

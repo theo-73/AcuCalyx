@@ -1,10 +1,16 @@
-# Version control
+# Version control & CI metadata
 .git
 .gitignore
 .github
 
-# Python caches and virtual environments
-__pycache__
+# Local environment secrets
+.env
+.env.*
+!.env.example
+
+# Python caches, package metadata & virtual environments
+__pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -13,13 +19,24 @@ env/
 venv/
 .venv/
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
 .coverage
 htmlcov/
+build/
 
-# Sensitive data stores and patient cases (mount via Docker volumes)
+# Frontend dependencies & host build artifacts (built cleanly inside Stage 1)
+**/node_modules/
+**/dist/
+**/.vite/
+
+# Sensitive runtime stores & patient cases (mounted via Docker volumes at /app/data)
 data/cases/*
 !data/cases/.gitkeep
 data/doctors.json
+data/revoked_tokens.json
+data/federated_learning_state.json
 data/usability_sessions/*
 !data/usability_sessions/.gitkeep
 data/raw/*
@@ -38,4 +55,3 @@ scratch/
 !data/anatomical_preview/keyframes/*.png
 .vscode
 .idea
-node_modules/

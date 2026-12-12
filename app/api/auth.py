@@ -42,6 +42,7 @@ _INSECURE_SECRETS = {
     "ACUCALYX_SECURE_SURGICAL_JWT_SECRET_2026_PROD",
     "ACUCALYX_SECURE_SURGICAL_JWT_PROD_DEPLOYMENT_KEY_2026",
     "change_me_to_a_random_hex_string_64",
+    "generate_strong_secret_with_openssl_rand_hex_32",
 }
 if os.environ.get("ACUCALYX_ENV") == "production" and (not _raw_auth_secret or _raw_auth_secret in _INSECURE_SECRETS):
     raise RuntimeError(
