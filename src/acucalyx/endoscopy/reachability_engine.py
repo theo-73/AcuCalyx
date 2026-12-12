@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from acucalyx.endoscopy.instrument_registry import (
+    EndoscopeClass,
     ValidatedEndoscopeProfile,
     WorkingChannelTool,
     get_endoscope_profile,
