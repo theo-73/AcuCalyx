@@ -331,6 +331,7 @@ def create_demo_case(
         radii=tuple(float(v) for v in gt.kidney_radii_mm),
         stone_center=tuple(float(v) for v in gt.stone_center_mm),
         stone_radius=float(gt.stone_radius_mm),
+        side="left",
     ).build_complete_anatomical_package(mesh_dest)
 
     # Initial metadata with privacy ownership

@@ -50,7 +50,9 @@ def generate_synthetic_pcnl_phantom(
     grid_shape: Tuple[int, int, int] = (128, 128, 96),
     spacing_mm: Tuple[float, float, float] = (1.0, 1.0, 1.0),
     stone_radius_mm: float = 5.0,
-    noise_sigma_hu: float = 5.0
+    noise_sigma_hu: float = 5.0,
+    target_side: str = "left",
+    calyx_zone: str = "lower",
 ) -> Tuple[np.ndarray, SpatialOrientation, PhantomGroundTruth]:
     """
     Generates an analytical synthetic PCNL CT volume with exact ground truth.
@@ -60,6 +62,8 @@ def generate_synthetic_pcnl_phantom(
     """
     rows, cols, slices = grid_shape
     dx, dy, dz = spacing_mm
+    side_clean = str(target_side or "left").lower().strip()
+    x_sign = -1.0 if side_clean == "right" else 1.0
     
     # Establish orientation: standard axial scan (LPS)
     # IOP: Row is +X (Left), Col is +Y (Posterior)
@@ -98,8 +102,8 @@ def generate_synthetic_pcnl_phantom(
     muscle_mask = ((X_phys / 50.0)**2 + (Y_phys / 40.0)**2 <= 1.0) & (Z_phys >= 10.0) & (Z_phys <= (slices * dz - 10.0))
     volume[muscle_mask] = 40.0
     
-    # 2. Kidney (ellipsoid on left side: X in [10, 35], Y in [0, 25], Z in [25, 75])
-    k_center = np.array([20.0, 10.0, 50.0])
+    # 2. Kidney (ellipsoid in renal fossa: left=+X, right=-X)
+    k_center = np.array([x_sign * 20.0, 10.0, 50.0])
     k_radii = np.array([14.0, 10.0, 22.0])
     
     # Perinephric fat envelope (retroperitoneal fat separating kidney from body wall)
@@ -114,16 +118,23 @@ def generate_synthetic_pcnl_phantom(
     kidney_mask = kidney_dist <= 1.0
     volume[kidney_mask] = 35.0  # Renal parenchyma
     
-    # 3. Calyx / Collecting system cavity (posterior lower-pole minor calyx lumen, fluid = 10 HU)
-    calyx_center = np.array([20.6, 12.4, 44.2])
+    # 3. Calyx / Collecting system cavity matched to target minor calyx lumen (fluid = 10 HU)
+    zone_key = str(calyx_zone or "lower").lower().strip()
+    zone_map = {
+        "lower": np.array([x_sign * 20.6, 12.4, 44.2]),
+        "middle": np.array([x_sign * 21.6, 12.0, 50.0]),
+        "upper": np.array([x_sign * 20.6, 12.4, 55.8]),
+        "staghorn": np.array([x_sign * 19.6, 11.4, 45.2]),
+    }
+    calyx_center = zone_map.get(zone_key, zone_map["lower"])
     calyx_radius = 4.6
     calyx_mask = ((X_phys - calyx_center[0])**2 + \
                   (Y_phys - calyx_center[1])**2 + \
                   (Z_phys - calyx_center[2])**2) <= (calyx_radius**2)
     volume[calyx_mask] = 10.0  # Fluid
     
-    # 4. Stone (formed strictly inside the posterior lower-pole minor calyx lumen, 1200 HU)
-    stone_center = np.array([20.6, 12.4, 44.2])
+    # 4. Stone (formed strictly inside the targeted minor calyx lumen, 1200 HU)
+    stone_center = calyx_center.copy()
     stone_dist_sq = (X_phys - stone_center[0])**2 + \
                     (Y_phys - stone_center[1])**2 + \
                     (Z_phys - stone_center[2])**2
@@ -132,10 +143,9 @@ def generate_synthetic_pcnl_phantom(
     
     analytical_volume = (4.0 / 3.0) * np.pi * (stone_radius_mm**3)
     
-    # 5. Colon Hazard (descending colon cylinder running longitudinally along Z)
-    # Placed posterolateral to kidney: X = 42.0, Y = 25.0
-    colon_axis_start = np.array([42.0, 25.0, 0.0])
-    colon_axis_end = np.array([42.0, 25.0, float(slices * dz)])
+    # 5. Colon Hazard (descending/ascending colon cylinder running longitudinally along Z)
+    colon_axis_start = np.array([x_sign * 42.0, 25.0, 0.0])
+    colon_axis_end = np.array([x_sign * 42.0, 25.0, float(slices * dz)])
     colon_radius = 10.0
     colon_dist_sq = (X_phys - colon_axis_start[0])**2 + (Y_phys - colon_axis_start[1])**2
     colon_wall_mask = (colon_dist_sq <= colon_radius**2) & body_mask
@@ -143,13 +153,14 @@ def generate_synthetic_pcnl_phantom(
     volume[colon_wall_mask] = 35.0   # Soft tissue wall
     volume[colon_lumen_mask] = -1000.0 # Air lumen
     
-    # 6. Rib Obstacle (bone bar running laterally, Z = 55.0, Y = 32.0, X in [0, 50])
-    rib_axis_start = np.array([0.0, 32.0, 55.0])
-    rib_axis_end = np.array([50.0, 32.0, 55.0])
+    # 6. Rib Obstacle (bone bar running laterally on target flank, Y = 32.0, Z = 55.0)
+    rib_axis_start = np.array([0.0 if side_clean == "left" else -50.0, 32.0, 55.0])
+    rib_axis_end = np.array([50.0 if side_clean == "left" else 0.0, 32.0, 55.0])
     rib_radius = 5.0
     # Distance from point to line segment
     rib_dist_sq = (Y_phys - rib_axis_start[1])**2 + (Z_phys - rib_axis_start[2])**2
-    rib_mask = (rib_dist_sq <= rib_radius**2) & (X_phys >= 0.0) & (X_phys <= 50.0)
+    x_min_r, x_max_r = min(rib_axis_start[0], rib_axis_end[0]), max(rib_axis_start[0], rib_axis_end[0])
+    rib_mask = (rib_dist_sq <= rib_radius**2) & (X_phys >= x_min_r) & (X_phys <= x_max_r)
     volume[rib_mask] = 1000.0  # Cortical bone
     
     # Add mild Gaussian noise

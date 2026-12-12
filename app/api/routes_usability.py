@@ -634,12 +634,23 @@ def load_usability_scenario(scenario_id: str):
         raw_dir.mkdir(parents=True, exist_ok=True)
         artifacts_dir.mkdir(parents=True, exist_ok=True)
 
-        # Generate scenario CT phantom
+        target_side = scenario.target_kidney_side.lower()
+        scenario_zones = {
+            "SCENARIO_01_LOWER_POLE": ("lower", 2.5),
+            "SCENARIO_02_RETRORENAL_COLON": ("middle", 2.6),
+            "SCENARIO_03_STAGHORN_INFUNDIBULUM": ("staghorn", 3.4),
+            "SCENARIO_04_SUPRACOSTAL_HIGH_KIDNEY": ("upper", 2.5),
+        }
+        calyx_zone, stone_rad = scenario_zones.get(scenario_id, ("lower", 2.5))
+
+        # Generate scenario CT phantom matching laterality and calyx morphology
         vol, spatial, gt = generate_synthetic_pcnl_phantom(
             grid_shape=(128, 128, 96),
             spacing_mm=(1.0, 1.0, 1.0),
-            stone_radius_mm=4.0 if "STAGHORN" in scenario_id else 2.5,
-            noise_sigma_hu=2.0
+            stone_radius_mm=stone_rad,
+            noise_sigma_hu=2.0,
+            target_side=target_side,
+            calyx_zone=calyx_zone,
         )
         nii_path = raw_dir / "phantom.nii.gz"
         save_phantom_to_nifti(vol, spatial, nii_path)
@@ -655,10 +666,10 @@ def load_usability_scenario(scenario_id: str):
             radii=tuple(float(v) for v in gt.kidney_radii_mm),
             stone_center=tuple(float(v) for v in gt.stone_center_mm),
             stone_radius=float(gt.stone_radius_mm),
+            side=target_side,
         ).build_complete_anatomical_package(mesh_dest)
 
         now_iso = datetime.now(timezone.utc).isoformat()
-        target_side = scenario.target_kidney_side.lower()
 
         meta = {
             "case_id": case_id,

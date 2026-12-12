@@ -346,6 +346,7 @@ class AnatomicalKidneyBuilder:
         radii: Tuple[float, float, float] = (19.0, 14.0, 44.0),
         stone_center: Optional[Tuple[float, float, float]] = None,
         stone_radius: float = 6.2,
+        side: str = "left",
     ) -> None:
         self.center = np.array(center, dtype=np.float64)
         self.rx = max(6.0, float(radii[0]))
@@ -355,9 +356,15 @@ class AnatomicalKidneyBuilder:
         self.sy = self.ry / 14.0
         self.sz = self.rz / 44.0
         self.s_rad = min(self.sx, self.sy, self.sz)
-        self.stone_center_override = (
-            np.array(stone_center, dtype=np.float64) if stone_center is not None else None
-        )
+        self.side = str(side or "left").lower().strip()
+        self.is_right = self.side == "right"
+        if stone_center is not None:
+            sc = np.array(stone_center, dtype=np.float64)
+            if self.is_right:
+                sc[0] = 2.0 * self.center[0] - sc[0]
+            self.stone_center_override = sc
+        else:
+            self.stone_center_override = None
         self.stone_radius = max(1.5, float(stone_radius))
 
         # 7 anatomical radial lobe angles sweeping cleanly from superior to inferior pole
@@ -389,13 +396,26 @@ class AnatomicalKidneyBuilder:
         c_curve = 2.2 * self.sx * (np.sin(np.pi * pole_t) ** 1.6) * w_medial
         return c_curve - hilum_cleft
 
-    def _normalized_kidney_radius(self, pts: np.ndarray) -> np.ndarray:
+    def _normalized_kidney_radius(self, pts: np.ndarray, *, canonical: bool = False) -> np.ndarray:
         """Evaluates hilum-aware normalized kidney coordinate (1.0 == renal cortex surface)."""
         dx = pts[:, 0] - self.center[0]
+        if self.is_right and not canonical:
+            dx = -dx
         dy = pts[:, 1] - self.center[1]
         dz = pts[:, 2] - self.center[2]
         dx_smooth = dx + self._hilum_offset(dx, dy, dz)
         return np.sqrt((dx_smooth / self.rx) ** 2 + (dy / self.ry) ** 2 + (dz / self.rz) ** 2)
+
+    def _orient_mesh_for_side(self, mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+        """Mirrors canonical left-sided meshes across `center.x` when building a right kidney."""
+        if self.is_right and len(mesh.vertices) > 0:
+            verts = mesh.vertices.copy()
+            verts[:, 0] = 2.0 * self.center[0] - verts[:, 0]
+            mesh.vertices = verts
+            if len(mesh.faces) > 0:
+                mesh.faces = mesh.faces[:, ::-1]
+            mesh.fix_normals()
+        return mesh
 
     def _surface_point_at_angle(self, angle_deg: float, radial_fraction: float, y_bias: float = 0.0) -> np.ndarray:
         """Returns 3D point radiating cleanly from the medial renal sinus focal hub into the lobe."""
@@ -408,7 +428,7 @@ class AnatomicalKidneyBuilder:
         )
         # Solve along ray from sinus_anchor so radial_fraction=1.0 hits the cortical surface
         for _ in range(4):
-            r_cur = float(self._normalized_kidney_radius(pt[None, :])[0])
+            r_cur = float(self._normalized_kidney_radius(pt[None, :], canonical=True)[0])
             if r_cur > 1e-5:
                 scale = radial_fraction / r_cur
                 rel = pt - sinus_anchor
@@ -431,7 +451,7 @@ class AnatomicalKidneyBuilder:
 
         verts = mesh.vertices.copy()
         for _ in range(3):
-            r_norm = self._normalized_kidney_radius(verts)
+            r_norm = self._normalized_kidney_radius(verts, canonical=True)
             mask = r_norm > max_norm
             if intrarenal_only_min_dx_ratio is not None:
                 dx = verts[:, 0] - self.center[0]
@@ -497,7 +517,7 @@ class AnatomicalKidneyBuilder:
 
         color = [148, 56, 48, 225]
         mesh.visual.vertex_colors = np.full((len(mesh.vertices), 4), color, dtype=np.uint8)
-        return mesh
+        return self._orient_mesh_for_side(mesh)
 
     def build_kidney_cortex(self, cutaway: bool = False) -> trimesh.Trimesh:
         """
@@ -546,7 +566,7 @@ class AnatomicalKidneyBuilder:
 
         color = [158, 62, 54, 255]
         mesh.visual.vertex_colors = np.full((len(mesh.vertices), 4), color, dtype=np.uint8)
-        return mesh
+        return self._orient_mesh_for_side(mesh)
 
     def build_sinus_adipose_tissue(self) -> trimesh.Trimesh:
         """
@@ -590,7 +610,7 @@ class AnatomicalKidneyBuilder:
         self._contain_vertices_inside_cortex(mesh, max_norm=0.48)
         color = [238, 214, 152, 200]
         mesh.visual.vertex_colors = np.full((len(mesh.vertices), 4), color, dtype=np.uint8)
-        return mesh
+        return self._orient_mesh_for_side(mesh)
 
     def build_medullary_pyramids(self) -> trimesh.Trimesh:
         """
@@ -622,7 +642,7 @@ class AnatomicalKidneyBuilder:
 
         pyramids_mesh = trimesh.util.concatenate(meshes)
         self._contain_vertices_inside_cortex(pyramids_mesh, max_norm=0.77)
-        return pyramids_mesh
+        return self._orient_mesh_for_side(pyramids_mesh)
 
     def build_collecting_system(self) -> trimesh.Trimesh:
         """
@@ -702,7 +722,7 @@ class AnatomicalKidneyBuilder:
         for idx, (hub, papilla) in enumerate(zip(hubs, papilla_pts)):
             fornix_rad = 2.35 * s_c
             if idx == target_lobe_idx and self.stone_center_override is not None:
-                stone_r = float(self._normalized_kidney_radius(self.stone_center_override[None, :])[0])
+                stone_r = float(self._normalized_kidney_radius(self.stone_center_override[None, :], canonical=True)[0])
                 cup_center = self.stone_center_override.copy()
                 if stone_r > 0.50:
                     cup_center = self.center + (cup_center - self.center) * (0.50 / stone_r)
@@ -726,7 +746,7 @@ class AnatomicalKidneyBuilder:
 
         system_mesh = trimesh.util.concatenate([m for m in meshes if len(m.vertices) > 0])
         verts = system_mesh.vertices.copy()
-        r_norm = self._normalized_kidney_radius(verts)
+        r_norm = self._normalized_kidney_radius(verts, canonical=True)
         dx = verts[:, 0] - self.center[0]
         dz = verts[:, 2] - self.center[2]
         is_ureter_extrarenal = (dx < -0.48 * self.rx) & (dz < 0.05 * self.rz)
@@ -740,7 +760,7 @@ class AnatomicalKidneyBuilder:
         # Warm anatomical ivory/cream urothelium matching atlas plates 2 & 3
         color = [234, 218, 184, 255]
         system_mesh.visual.vertex_colors = np.full((len(system_mesh.vertices), 4), color, dtype=np.uint8)
-        return system_mesh
+        return self._orient_mesh_for_side(system_mesh)
 
     def _build_interlobar_and_arcuate_vascular_branches(
         self,
@@ -887,7 +907,7 @@ class AnatomicalKidneyBuilder:
         self._contain_vertices_inside_cortex(artery_mesh, max_norm=0.86, intrarenal_only_min_dx_ratio=-0.28)
         color = [212, 40, 36, 255]
         artery_mesh.visual.vertex_colors = np.full((len(artery_mesh.vertices), 4), color, dtype=np.uint8)
-        return artery_mesh
+        return self._orient_mesh_for_side(artery_mesh)
 
     def build_venous_tree(self) -> trimesh.Trimesh:
         """
@@ -933,7 +953,7 @@ class AnatomicalKidneyBuilder:
         self._contain_vertices_inside_cortex(vein_mesh, max_norm=0.86, intrarenal_only_min_dx_ratio=-0.28)
         color = [36, 90, 196, 255]
         vein_mesh.visual.vertex_colors = np.full((len(vein_mesh.vertices), 4), color, dtype=np.uint8)
-        return vein_mesh
+        return self._orient_mesh_for_side(vein_mesh)
 
     def build_nerve_plexus(self) -> trimesh.Trimesh:
         """
@@ -959,7 +979,7 @@ class AnatomicalKidneyBuilder:
         self._contain_vertices_inside_cortex(nerve_mesh, max_norm=0.72, intrarenal_only_min_dx_ratio=-0.32)
         color = [234, 179, 8, 240]
         nerve_mesh.visual.vertex_colors = np.full((len(nerve_mesh.vertices), 4), color, dtype=np.uint8)
-        return nerve_mesh
+        return self._orient_mesh_for_side(nerve_mesh)
 
     def build_nephron_functional_unit(self) -> trimesh.Trimesh:
         """
@@ -1020,7 +1040,7 @@ class AnatomicalKidneyBuilder:
 
         nephron_mesh = trimesh.util.concatenate(meshes)
         self._contain_vertices_inside_cortex(nephron_mesh, max_norm=0.84)
-        return nephron_mesh
+        return self._orient_mesh_for_side(nephron_mesh)
 
     def build_realistic_crystalline_calculus(
         self, stone_pos: Optional[np.ndarray] = None
@@ -1053,7 +1073,7 @@ class AnatomicalKidneyBuilder:
 
         color = [252, 211, 77, 255]
         sphere.visual.vertex_colors = np.full((len(sphere.vertices), 4), color, dtype=np.uint8)
-        return sphere
+        return self._orient_mesh_for_side(sphere)
 
     def build_complete_anatomical_package(
         self,

@@ -1032,9 +1032,6 @@ def run_planning_pipeline(
         logger.info("Preserving preseeded anatomical kidney mesh.")
     elif np.any(kidney_mask):
         k_mesh = mask_to_surface_mesh(kidney_mask, spatial, target_faces=15000)
-        res_k = export_mesh_glb(k_mesh, meshes_dir / "kidney.glb", organ_name="kidney")
-        export_mesh_stl(k_mesh, meshes_dir / "kidney.stl", organ_name="kidney")
-        mesh_exports["kidney"] = res_k
 
         # Keep substructure meshes synchronized with the segmented kidney geometry
         template_substructures = (
@@ -1055,16 +1052,31 @@ def run_planning_pipeline(
             k_center = (k_bounds[0] + k_bounds[1]) / 2.0
             k_radii = np.maximum((k_bounds[1] - k_bounds[0]) / 2.0, [6.0, 5.0, 10.0])
             s_center = tuple(float(v) for v in stone_morphs[0].centroid_lps_mm) if stone_morphs else None
-            s_radius = max(2.0, float(stone_morphs[0].max_feret_diameter_mm) / 2.0) if stone_morphs else 5.0
-            AnatomicalKidneyBuilder(
+            s_radius = max(2.0, float(stone_morphs[0].max_feret_diameter_mm) / 2.0) if stone_morphs else 2.5
+            pkg = AnatomicalKidneyBuilder(
                 center=tuple(float(v) for v in k_center),
                 radii=tuple(float(v) for v in k_radii),
                 stone_center=s_center,
                 stone_radius=s_radius,
+                side=side,
             ).build_complete_anatomical_package(
-                meshes_dir, include_exterior_meshes=False, include_stone=False
+                meshes_dir, include_exterior_meshes=True, include_stone=False
+            )
+            import trimesh as _tm
+            k_atlas = _tm.load(str(pkg["kidney"]), force="mesh")
+            mesh_exports["kidney"] = MeshExportResult(
+                organ_name="kidney",
+                vertex_count=len(k_atlas.vertices),
+                face_count=len(k_atlas.faces),
+                surface_area_mm2=float(k_atlas.area),
+                volume_mm3=float(k_atlas.volume),
+                file_path=pkg["kidney"],
+                is_watertight=bool(k_atlas.is_watertight),
             )
         else:
+            res_k = export_mesh_glb(k_mesh, meshes_dir / "kidney.glb", organ_name="kidney")
+            export_mesh_stl(k_mesh, meshes_dir / "kidney.stl", organ_name="kidney")
+            mesh_exports["kidney"] = res_k
             for sub_name in template_substructures:
                 sub_path = meshes_dir / sub_name
                 if sub_path.is_file():
