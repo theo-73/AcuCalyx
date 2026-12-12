@@ -94,6 +94,15 @@ class CaseService {
       payload.segmentation_method = options.segmentation_method;
     }
     const result = await api.post(`/api/cases/${caseId}/plan`, payload);
+    if (this.currentCaseId === caseId) {
+      this.currentCandidates = [];
+      this.currentSelectedCandidateId = null;
+      if (typeof window !== 'undefined') {
+        window.currentCandidates = [];
+        window.selectedCandidateId = null;
+        window.activeTrajectoryId = null;
+      }
+    }
     this.notify('plan_generated', result);
     return result;
   }

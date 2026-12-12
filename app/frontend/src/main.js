@@ -47,7 +47,7 @@ class AcuCalyxApplication {
   }
 
   async init() {
-    console.info('Initializing AcuCalyx Clinical Workstation (v2.1.0 Modular Architecture)...');
+    console.info('Initializing AcuCalyx Clinical Workstation...');
     window.showToast = showToast;
 
     // 1. Initialize Modals
@@ -90,7 +90,7 @@ class AcuCalyxApplication {
 
     // 5. Initialize 3D WebGL and 2D MPR Viewports if container exists
     const threeContainer = document.getElementById('three-container');
-    if (threeContainer && typeof window.THREE !== 'undefined') {
+    if (threeContainer) {
       try {
         if (!window.viewer3d) {
           this.viewer3d = new AcuCalyxViewer3D('three-container');
@@ -197,11 +197,13 @@ class AcuCalyxApplication {
       }
     };
 
-    // 7. Load Initial Case List only when authenticated, then start routing
+    // 7. Load Initial Case List only when authenticated, avoiding heavy 3D fetches on landing/login
+    const initialHash = (window.location.hash || '').replace(/^#\/?/, '').trim();
+    const isPublicSurface = initialHash === 'landing' || initialHash === 'login';
     if (authService.isAuthenticated()) {
       await this.topbar.populateCaseList();
       const initialCase = document.getElementById('case-select')?.value;
-      if (initialCase) {
+      if (initialCase && !isPublicSurface) {
         try {
           await window.selectCase(initialCase);
         } catch (e) {

@@ -41,8 +41,9 @@ export class WorkbenchView {
     if (!container) return;
 
     container.innerHTML = `
-      <div style="padding: 24px; text-align: center; color: var(--text-secondary);">
-        ⏳ Loading candidate access trajectories for ${escapeHtml(caseId)}...
+      <div style="padding: 28px; text-align: center; color: var(--text-secondary); display: flex; align-items: center; justify-content: center; gap: 10px;">
+        <div class="auth-spinner" style="width: 16px; height: 16px; border-width: 2px;"></div>
+        <span>Loading candidate access trajectories for <strong>${escapeHtml(caseId)}</strong>...</span>
       </div>
     `;
 
@@ -66,17 +67,17 @@ export class WorkbenchView {
 
       container.innerHTML = `
         <div style="overflow-x: auto;">
-          <table class="clinical-table" style="width: 100%; border-collapse: collapse;">
+          <table class="comparison-matrix-table clinical-table tabular-nums">
             <thead>
-              <tr style="border-bottom: 1px solid var(--border-color); text-align: left;">
-                <th style="padding: 10px 12px;">Candidate</th>
-                <th style="padding: 10px 12px;">Target Calyx</th>
-                <th style="padding: 10px 12px;">Tract Length</th>
-                <th style="padding: 10px 12px;">Safety Clearance</th>
-                <th style="padding: 10px 12px;">Stone Access</th>
-                <th style="padding: 10px 12px;">Deflection</th>
-                <th style="padding: 10px 12px;">Access Corridor</th>
-                <th style="padding: 10px 12px; text-align: right;">Action</th>
+              <tr>
+                <th>Candidate</th>
+                <th>Target Calyx</th>
+                <th>Tract Length</th>
+                <th>Safety Clearance</th>
+                <th>Stone Access</th>
+                <th>Deflection</th>
+                <th>Access Corridor</th>
+                <th style="text-align: right;">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -136,18 +137,18 @@ export class WorkbenchView {
                 const safeRib = escapeHtml(c.rib_relation || c.access_rib_classification || '--');
 
                 return `
-                  <tr style="border-bottom: 1px solid var(--border-color); ${isActive ? 'background: rgba(0, 229, 163, 0.08);' : ''}">
-                    <td style="padding: 10px 12px;">
+                  <tr style="${isActive ? 'background: rgba(4, 120, 87, 0.06);' : ''}">
+                    <td>
                       <strong style="color: var(--accent-cyan); font-family: var(--font-mono);">${safeCid}</strong>
-                      ${isActive ? '<span class="version-pill" style="background: rgba(0, 229, 163, 0.2); color: #00e5a3; font-size: 9px; margin-left: 6px;">ACTIVE</span>' : ''}
+                      ${isActive ? '<span class="state-badge state-planned" style="margin-left: 6px;">ACTIVE</span>' : ''}
                     </td>
-                    <td style="padding: 10px 12px;">${safeCalyx}</td>
-                    <td style="padding: 10px 12px;">${lenMm} mm</td>
-                    <td style="padding: 10px 12px;"><strong style="color: var(--accent-teal);">${clrMm} mm</strong></td>
-                    <td style="padding: 10px 12px;">${stoneFrac}</td>
-                    <td style="padding: 10px 12px;">${deflDeg}</td>
-                    <td style="padding: 10px 12px;"><span class="meta-tag">${safeRib}</span></td>
-                    <td style="padding: 10px 12px; text-align: right;">
+                    <td>${safeCalyx}</td>
+                    <td>${lenMm} mm</td>
+                    <td><strong style="color: var(--accent-teal);">${clrMm} mm</strong></td>
+                    <td>${stoneFrac}</td>
+                    <td>${deflDeg}</td>
+                    <td><span class="meta-tag">${safeRib}</span></td>
+                    <td style="text-align: right;">
                       <button class="btn btn-xs ${isActive ? 'btn-success' : 'btn-primary'}" data-cand-id="${safeCid}" onclick="window.selectTrajectory(this.dataset.candId); window.location.hash='#cockpit';">
                         ${isActive ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> Selected' : 'Select Tract'}
                       </button>

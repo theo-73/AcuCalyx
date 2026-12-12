@@ -91,16 +91,17 @@
     let currentVerifiedLaterality = null;
 
     function applyAppTheme(theme) {
+      const validTheme = theme === 'dark' ? 'dark' : 'hybrid';
       if (typeof window.__acucalyxModularStartup !== 'undefined' && typeof window.applyAppTheme === 'function' && window.applyAppTheme !== applyAppTheme) {
-        window.applyAppTheme(theme);
+        window.applyAppTheme(validTheme);
         return;
       }
-      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-theme', validTheme);
       const sel = document.getElementById('theme-select');
-      if (sel && sel.value !== theme) sel.value = theme;
-      try { localStorage.setItem('acucalyx_theme', theme); } catch(e) {}
+      if (sel && sel.value !== validTheme) sel.value = validTheme;
+      try { localStorage.setItem('acucalyx_theme', validTheme); } catch(e) {}
       if (window.viewer3d && typeof window.viewer3d.setTheme === 'function') {
-        window.viewer3d.setTheme(theme);
+        window.viewer3d.setTheme(validTheme);
       }
     }
     if (typeof window.applyAppTheme !== 'function') {
@@ -337,7 +338,7 @@
 
     async function createDemoCase() {
       const btn = document.getElementById('btn-new-demo');
-      btn.textContent = '⏳ Creating...';
+      btn.textContent = 'Creating...';
       try {
         const res = await fetch('/api/cases/demo', { method: 'POST' });
         const data = await res.json();
@@ -368,7 +369,7 @@
       const poseEl = document.getElementById('info-surgical-pose');
       if (poseEl) {
         poseEl.textContent = poseConfirmed ? `${poseVal} (U2 VERIFIED)` : `${poseVal} (U2 PENDING)`;
-        poseEl.style.color = poseConfirmed ? 'var(--accent-teal)' : '#a78bfa';
+        poseEl.style.color = poseConfirmed ? 'var(--accent-teal)' : 'var(--accent-amber)';
       }
 
       if (meta.has_imaging !== false) {
@@ -427,7 +428,7 @@
       }
 
       const plannedSide = (currentVerifiedLaterality || (currentCaseMeta && currentCaseMeta.target_side) || 'left').toLowerCase();
-      btn.textContent = `⏳ Planning (${plannedSide.toUpperCase()})...`;
+      btn.textContent = `Planning (${plannedSide.toUpperCase()})...`;
       btn.disabled = true;
 
       const allowFallback = Boolean(options.allow_fallback_segmentation);
@@ -621,6 +622,10 @@
     window.closeNephronMagnifier = closeNephronMagnifier;
 
     function initNephron3DViewer(container, caseId) {
+      if (typeof THREE === 'undefined') {
+        console.warn('Three.js runtime unavailable for Nephron 3D viewer');
+        return null;
+      }
       container.innerHTML = '';
       const width = container.clientWidth || 500;
       const height = container.clientHeight || 440;
@@ -634,7 +639,9 @@
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(width, height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
-      renderer.outputEncoding = THREE.sRGBEncoding;
+      if (typeof THREE.SRGBColorSpace !== 'undefined') {
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+      }
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.15;
       container.appendChild(renderer.domElement);
@@ -886,7 +893,7 @@
       } else {
         mpr.style.display = 'none';
         if (btn) {
-          btn.style.color = '#a78bfa';
+          btn.style.color = 'var(--text-secondary)';
           btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg> <span>2D CT Slice</span>';
         }
       }
@@ -1747,13 +1754,35 @@
     // =========================================================================
     let currentEndoKeyframes = [];
 
+    function _resolveActiveEndoscopyCandidateId() {
+      const pool = (Array.isArray(currentCandidates) && currentCandidates.length)
+        ? currentCandidates
+        : (Array.isArray(window.currentCandidates) ? window.currentCandidates : []);
+      const wanted = window.selectedCandidateId || selectedCandidateId;
+      if (pool.length > 0) {
+        const match = wanted
+          ? pool.find(c => (c.candidate_id || c.id) === wanted)
+          : null;
+        const resolved = match ? (match.candidate_id || match.id) : (pool[0].candidate_id || pool[0].id);
+        if (resolved) {
+          selectedCandidateId = resolved;
+          return resolved;
+        }
+      }
+      return wanted || 'cand-001';
+    }
+
     function openEndoscopyModal() {
       if (!currentCaseId) {
         window.showToast('Please load or create an active case first.', 'warning');
         return;
       }
-      const candId = selectedCandidateId || (currentCandidates[0] ? (currentCandidates[0].candidate_id || currentCandidates[0].id) : 'cand-001');
-      const tractLabel = currentCandidates[0]?.target_calyx || 'Posterior Lower Pole';
+      const candId = _resolveActiveEndoscopyCandidateId();
+      const pool = (Array.isArray(currentCandidates) && currentCandidates.length)
+        ? currentCandidates
+        : (Array.isArray(window.currentCandidates) ? window.currentCandidates : []);
+      const activeCand = pool.find(c => (c.candidate_id || c.id) === candId) || pool[0];
+      const tractLabel = activeCand?.target_calyx || 'Posterior Lower Pole';
       document.getElementById('endo-tract-display').innerText = `${candId} (${tractLabel})`;
       document.getElementById('modal-endoscopy').style.display = 'flex';
       loadEndoscopyData();
@@ -1771,7 +1800,7 @@
 
     async function loadEndoscopyData() {
       if (!currentCaseId) return;
-      const candId = selectedCandidateId || (currentCandidates[0] ? (currentCandidates[0].candidate_id || currentCandidates[0].id) : 'cand-001');
+      const candId = _resolveActiveEndoscopyCandidateId();
       const instModel = document.getElementById('endo-instrument-select').value;
       const toolConfig = document.getElementById('endo-tool-select').value;
       const isDemo = currentCaseMeta?.is_demo !== false;
@@ -1820,24 +1849,50 @@
     }
 
     function renderEndoReachability(data) {
-      const calyces = data.calyces || [];
+      const rawCalyces = Array.isArray(data?.calyces)
+        ? data.calyces
+        : (Array.isArray(data?.calyces_reachability)
+          ? data.calyces_reachability
+          : Object.values(data?.calyces || {}));
+      const calyces = rawCalyces.map((c) => {
+        const accessible = Boolean(c.accessible ?? c.is_reachable);
+        const reqDefl = Number(c.required_deflection_deg ?? 0);
+        const maxDefl = Number(c.max_deflection_deg ?? c.active_deflection_limit_deg ?? 0);
+        const margin = c.deflection_clearance_deg != null
+          ? Number(c.deflection_clearance_deg)
+          : (maxDefl - reqDefl);
+        const accessMode = c.access_mode || (c.is_rigid_reachable ? 'Rigid Direct' : (c.status || (accessible ? 'Flexible Access' : 'Inaccessible')));
+        return {
+          calyx_id: c.calyx_id || '--',
+          calyx_group: c.calyx_group || c.anatomical_name || 'Calyx',
+          access_mode: accessMode,
+          ipa_deg: c.ipa_deg ?? c.infundibulopelvic_angle_deg ?? null,
+          required_deflection_deg: reqDefl,
+          max_deflection_deg: maxDefl,
+          deflection_clearance_deg: margin,
+          accessible,
+        };
+      });
       const accessibleCount = calyces.filter(c => c.accessible).length;
       const totalCount = calyces.length || 1;
       const covPct = Math.round((accessibleCount / totalCount) * 100);
 
       document.getElementById('endo-kpi-coverage').innerText = `${covPct}%`;
-      document.getElementById('endo-kpi-calyces-count').innerText = `${accessibleCount} of ${totalCount} Calyces Accessible`;
+      document.getElementById('endo-kpi-calyces-count').innerText = `${accessibleCount} of ${calyces.length} Calyces Accessible`;
 
-      const minMargin = calyces.reduce((min, c) => Math.min(min, c.deflection_clearance_deg), 999);
+      const minMargin = data?.min_deflection_margin_deg != null
+        ? Number(data.min_deflection_margin_deg)
+        : calyces.reduce((min, c) => Math.min(min, c.deflection_clearance_deg), 999);
       const marginEl = document.getElementById('endo-kpi-margin');
       if (marginEl) {
-        marginEl.innerText = minMargin < 900 ? `+${minMargin.toFixed(1)}°` : 'N/A';
+        const marginPrefix = minMargin > 0 ? '+' : '';
+        marginEl.innerText = minMargin < 900 ? `${marginPrefix}${minMargin.toFixed(1)}°` : 'N/A';
         marginEl.style.color = minMargin > 15 ? '#10b981' : (minMargin > 0 ? '#f59e0b' : '#ef4444');
       }
 
       const secEl = document.getElementById('endo-kpi-secondary');
       if (secEl) {
-        const needSec = accessibleCount < totalCount;
+        const needSec = data?.requires_secondary_puncture ?? (accessibleCount < calyces.length);
         secEl.innerText = needSec ? 'SECOND TRACT ADVISED' : 'NOT REQUIRED';
         secEl.style.color = needSec ? '#f59e0b' : '#10b981';
       }
@@ -1848,7 +1903,7 @@
           <tr style="border-bottom: 1px solid var(--border-color);">
             <td style="padding: 6px 8px; font-weight: 700; color: var(--accent-cyan);">${escapeHtml(c.calyx_group)} (${escapeHtml(c.calyx_id)})</td>
             <td style="padding: 6px 8px;">${escapeHtml(c.access_mode)}</td>
-            <td style="padding: 6px 8px;">${c.ipa_deg ? c.ipa_deg.toFixed(1) + '°' : '--'}</td>
+            <td style="padding: 6px 8px;">${c.ipa_deg != null ? Number(c.ipa_deg).toFixed(1) + '°' : '--'}</td>
             <td style="padding: 6px 8px;">${c.required_deflection_deg.toFixed(1)}°</td>
             <td style="padding: 6px 8px;">${c.max_deflection_deg.toFixed(1)}°</td>
             <td style="padding: 6px 8px; font-weight: 600; color: ${c.deflection_clearance_deg > 0 ? '#10b981' : '#ef4444'};">
@@ -2488,13 +2543,14 @@
         if (!sel) return;
         sel.innerHTML = '';
         if (sessions.length === 0) {
-          sel.innerHTML = '<option value="SESS_PILOT_M14_5">SESS_PILOT_M14_5 (Auto)</option>';
+          sel.innerHTML = '<option value="SESS_PILOT_M14_5">Active Clinical Pilot Session</option>';
           return;
         }
         sessions.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.session_id;
-          opt.textContent = `${s.session_id} (${s.trial_count} trials)`;
+          const displayLabel = s.session_id === 'SESS_PILOT_M14_5' ? 'Active Clinical Pilot Session' : s.session_id;
+          opt.textContent = `${displayLabel} (${s.trial_count} trials)`;
           sel.appendChild(opt);
         });
         onSessionSelectChange(sel.value);
@@ -2752,7 +2808,7 @@
     async function openDiscoveryGuideModal() {
       const modal = document.getElementById('modal-discovery-guide');
       const container = document.getElementById('discovery-guide-content');
-      container.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-secondary);">⏳ Loading discovery protocol schema...</div>';
+      container.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-secondary);">Loading discovery protocol schema...</div>';
       modal.style.display = 'flex';
       try {
         const res = await fetch('/api/usability/discovery/interview-guide');
@@ -2766,7 +2822,8 @@
 
     function renderDiscoveryGuide(guide) {
       const container = document.getElementById('discovery-guide-content');
-      let html = `<div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">Version: <strong>${escapeHtml(guide.version)}</strong> • Objective: <strong>${escapeHtml(guide.objective)}</strong></div>`;
+      const protocolLabel = escapeHtml(String(guide.version || 'IEC 62366-1').replace(/\s*\(Milestone[^)]*\)/i, '').replace(/1\.0/i, 'IEC 62366-1'));
+      let html = `<div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">Protocol Standard: <strong>${protocolLabel}</strong> • Objective: <strong>${escapeHtml(guide.objective)}</strong></div>`;
       (guide.sections || []).forEach(sec => {
         html += `
           <div style="background: var(--bg-surface-elevated, #131b2e); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; margin-bottom: 12px;">
@@ -2819,7 +2876,7 @@
     async function loadCtuCohort() {
       const tbody = document.getElementById('ctu-cohort-table-body');
       if (!tbody) return;
-      tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px; color: var(--text-secondary);">⏳ Loading CTU cohort cases...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 20px; color: var(--text-secondary);">Loading CTU cohort cases...</td></tr>';
       try {
         const res = await fetch('/api/validation/ctu/cohort');
         if (!res.ok) throw new Error('Could not load cohort');
@@ -2904,7 +2961,7 @@
       const title = document.getElementById('drilldown-case-id');
       const content = document.getElementById('drilldown-content');
       title.textContent = caseId;
-      content.innerHTML = '⏳ Loading multi-reader consensus and landmark dispersion metrics...';
+      content.innerHTML = 'Loading multi-reader consensus and landmark dispersion metrics...';
       panel.style.display = 'block';
 
       try {
@@ -2982,7 +3039,7 @@
         const rep = await res.json();
         currentValidationReportJson = rep;
         renderValidationReport(rep);
-        window.showToast(`M15-V Benchmark Completed: ${rep.executive_decision}`, 'success');
+        window.showToast(`Validation Benchmark Completed: ${rep.executive_decision}`, 'success');
         await loadCtuCohort();
       } catch (err) {
         window.showToast('Benchmark execution error: ' + err.message, 'error', 4500);
@@ -3001,7 +3058,7 @@
         badge.textContent = rep.executive_decision;
         badge.style.background = rep.all_cases_passed ? '#10b981' : '#ef4444';
       }
-      if (summary) summary.textContent = rep.summary_findings;
+      if (summary) summary.textContent = String(rep.summary_findings || '').replace(/\bPhase\s*0\s+/gi, '');
       if (sens) sens.textContent = `${(rep.mean_calyx_sensitivity * 100).toFixed(1)}%`;
       if (mae) mae.textContent = `${rep.mean_centerline_mae_mm.toFixed(2)} mm`;
       if (h95) h95.textContent = `${rep.mean_centerline_h95_mm.toFixed(2)} mm`;
@@ -3014,7 +3071,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `AcuCalyx_M15_Validation_Gate_Report.json`;
+      a.download = `AcuCalyx_CTU_Validation_Gate_Report.json`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -3234,14 +3291,14 @@
 
           const hud = document.getElementById('scalpel-hud-guide');
           if (hud) {
-            hud.textContent = '✓ Resection Angle Applied!';
-            hud.style.borderColor = '#00e5a3';
-            hud.style.color = '#00e5a3';
+            hud.textContent = 'Resection Angle Applied';
+            hud.style.borderColor = 'var(--accent-teal)';
+            hud.style.color = 'var(--accent-teal)';
             setTimeout(() => {
               hud.style.display = 'none';
-              hud.textContent = '✏️ Draw cut line across kidney with finger, stylus, or mouse';
-              hud.style.borderColor = '#00d2ff';
-              hud.style.color = '#00d2ff';
+              hud.textContent = 'Draw cut line across kidney with finger, stylus, or mouse';
+              hud.style.borderColor = 'var(--accent-cyan)';
+              hud.style.color = 'var(--accent-cyan)';
             }, 1400);
           }
         }

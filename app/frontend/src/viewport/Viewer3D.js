@@ -1,6 +1,21 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+
+// Expose unified Three.js 0.160.1 namespace for non-module clinical inspector scripts
+if (typeof window !== 'undefined') {
+  window.THREE = {
+    ...THREE,
+    OrbitControls,
+    GLTFLoader,
+    CSS2DRenderer,
+  };
+}
+
 /**
  * AcuCalyx 3D Viewport Engine
- * Powered by Three.js & WebGL
+ * Powered by Three.js 0.160.1 ES Modules & WebGL
  *
  * Implements:
  * - OrbitControls and smooth clinical camera transitions
@@ -109,42 +124,38 @@ class AcuCalyxViewer3D {
       window.dispatchEvent(new CustomEvent('acucalyx:webgl-restored'));
     }, false);
 
-    if (typeof THREE.SRGBColorSpace !== 'undefined') {
-      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    } else if (typeof THREE.sRGBEncoding !== 'undefined') {
-      this.renderer.outputEncoding = THREE.sRGBEncoding;
-    }
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
     this.container.appendChild(this.renderer.domElement);
 
-    // 4. CSS2D Label Renderer (if vendored)
-    if (typeof THREE.CSS2DRenderer !== 'undefined') {
-      this.labelRenderer = new THREE.CSS2DRenderer();
-      this.labelRenderer.setSize(width, height);
-      this.labelRenderer.domElement.style.position = 'absolute';
-      this.labelRenderer.domElement.style.top = '0';
-      this.labelRenderer.domElement.style.left = '0';
-      this.labelRenderer.domElement.style.pointerEvents = 'none';
-      this.container.appendChild(this.labelRenderer.domElement);
-    }
+    // 4. CSS2D Label Renderer
+    this.labelRenderer = new CSS2DRenderer();
+    this.labelRenderer.setSize(width, height);
+    this.labelRenderer.domElement.style.position = 'absolute';
+    this.labelRenderer.domElement.style.top = '0';
+    this.labelRenderer.domElement.style.left = '0';
+    this.labelRenderer.domElement.style.pointerEvents = 'none';
+    this.container.appendChild(this.labelRenderer.domElement);
 
     // 5. Orbit Controls
-    if (typeof THREE.OrbitControls !== 'undefined') {
-      this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
-      this.controls.enableDamping = true;
-      this.controls.dampingFactor = 0.05;
-      this.controls.target.set(17.0, 14.0, 50.0); // Exact organ centroid
-      this.controls.update();
-    }
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.05;
+    this.controls.target.set(17.0, 14.0, 50.0); // Exact organ centroid
+    this.controls.update();
 
-    // 6. Lighting: Multi-point calibrated surgical studio rig
-    const ambientLight = new THREE.AmbientLight(0xf8fafc, 0.25);
+    // 6. Lighting: Front-lit surgical studio rig so coronal AP views match reference plates
+    const ambientLight = new THREE.AmbientLight(0xfff5f2, 0.65);
     this.scene.add(ambientLight);
 
-    // Key Light with calibrated surgical shadow frustum (spanning organ bounds)
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.10);
-    keyLight.position.set(80, 160, 100);
+    const hemiLight = new THREE.HemisphereLight(0xfff7f4, 0x3b1816, 0.55);
+    hemiLight.position.set(0, -100, 100);
+    this.scene.add(hemiLight);
+
+    // Primary frontal-oblique key light illuminating camera-facing capsule & coronal cutaway
+    const keyLight = new THREE.DirectionalLight(0xfffcf8, 1.25);
+    keyLight.position.set(70, -155, 85);
     keyLight.castShadow = true;
     keyLight.shadow.camera.left = -80;
     keyLight.shadow.camera.right = 80;
@@ -156,14 +167,14 @@ class AcuCalyxViewer3D {
     keyLight.shadow.bias = -0.0005;
     this.scene.add(keyLight);
 
-    // Fill Light: Soft cool anatomical balance
-    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.40);
-    fillLight.position.set(-90, -60, 40);
+    // Fill Light: Cool lateral surgical fill balancing shadows
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.48);
+    fillLight.position.set(-90, -70, 35);
     this.scene.add(fillLight);
 
-    // Rim Light: Golden surgical backlight defining posterior contours
-    const rimLight = new THREE.DirectionalLight(0xfef08a, 0.45);
-    rimLight.position.set(0, 120, -100);
+    // Rim Light: Posterior edge highlight
+    const rimLight = new THREE.DirectionalLight(0xfef08a, 0.42);
+    rimLight.position.set(10, 140, -60);
     this.scene.add(rimLight);
 
     // Image-Based Lighting (IBL) Environment Map for glistening wet surgical PBR reflections
@@ -349,6 +360,102 @@ class AcuCalyxViewer3D {
     return texture;
   }
 
+  /**
+   * Generates cached procedural mahogany capsule texture & subcapsular vascular bump maps.
+   */
+  _getCapsuleMaps() {
+    if (this._capsuleMaps) return this._capsuleMaps;
+    const size = 256;
+    const diffCanvas = document.createElement('canvas');
+    diffCanvas.width = size;
+    diffCanvas.height = size;
+    const dCtx = diffCanvas.getContext('2d');
+
+    const bumpCanvas = document.createElement('canvas');
+    bumpCanvas.width = size;
+    bumpCanvas.height = size;
+    const bCtx = bumpCanvas.getContext('2d');
+
+    // Warm anatomical mahogany-terracotta base with smooth tissue mottling
+    dCtx.fillStyle = '#a8483e';
+    dCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    for (let i = 0; i < 45; i++) {
+      const x = ((i * 73) % size);
+      const y = ((i * 137) % size);
+      const r = 20 + (i % 26);
+      const g = dCtx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, i % 2 === 0 ? 'rgba(136, 48, 40, 0.24)' : 'rgba(196, 108, 92, 0.20)');
+      g.addColorStop(1, 'rgba(168, 72, 62, 0)');
+      dCtx.fillStyle = g;
+      dCtx.fillRect(x - r, y - r, r * 2, r * 2);
+
+      const bg = bCtx.createRadialGradient(x, y, 2, x, y, r);
+      bg.addColorStop(0, i % 2 === 0 ? 'rgba(112, 112, 112, 0.22)' : 'rgba(148, 148, 148, 0.18)');
+      bg.addColorStop(1, 'rgba(128, 128, 128, 0)');
+      bCtx.fillStyle = bg;
+      bCtx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+
+    // Smooth curved subcapsular capillary branches (no angular zigzags)
+    dCtx.lineCap = 'round';
+    for (let v = 0; v < 12; v++) {
+      const x0 = (v * 47 + 19) % size;
+      const y0 = (v * 83 + 11) % size;
+      const c1x = x0 + 18 * Math.cos(v * 1.1);
+      const c1y = y0 + 18 * Math.sin(v * 0.9);
+      const x1 = x0 + 38 * Math.cos(v * 0.7);
+      const y1 = y0 + 34 * Math.sin(v * 1.3);
+      dCtx.strokeStyle = 'rgba(102, 32, 30, 0.18)';
+      dCtx.lineWidth = 0.85;
+      bCtx.strokeStyle = 'rgba(118, 118, 118, 0.18)';
+      bCtx.lineWidth = 0.85;
+      dCtx.beginPath();
+      bCtx.beginPath();
+      dCtx.moveTo(x0, y0);
+      bCtx.moveTo(x0, y0);
+      dCtx.quadraticCurveTo(c1x, c1y, x1, y1);
+      bCtx.quadraticCurveTo(c1x, c1y, x1, y1);
+      dCtx.stroke();
+      bCtx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(diffCanvas);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    this._capsuleMaps = { map, bumpMap };
+    return this._capsuleMaps;
+  }
+
+  /**
+   * Assigns smooth spherical/cylindrical UVs when an exported GLB omits UV coordinates.
+   */
+  _ensureGeometryUVs(geometry) {
+    if (!geometry || geometry.attributes.uv || !geometry.attributes.position) return;
+    geometry.computeBoundingBox();
+    const pos = geometry.attributes.position;
+    const box = geometry.boundingBox;
+    const center = box.getCenter(new THREE.Vector3());
+    const spanZ = Math.max(1e-3, box.max.z - box.min.z);
+    const uvs = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      const dx = pos.getX(i) - center.x;
+      const dy = pos.getY(i) - center.y;
+      const dz = pos.getZ(i) - center.z;
+      const u = (Math.atan2(dy, dx) / (2 * Math.PI)) + 0.5;
+      const v = (dz / spanZ) + 0.5;
+      uvs[i * 2] = u;
+      uvs[i * 2 + 1] = v;
+    }
+    geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  }
+
   clearScene() {
     this.clearBivalve();
     Object.keys(this.meshes).forEach((key) => {
@@ -385,12 +492,7 @@ class AcuCalyxViewer3D {
    * proper renderOrder depth sorting, and active GPU clipping plane support.
    */
   async loadMesh(caseId, meshName, organKey, defaultOpacity = 0.5) {
-    if (typeof THREE.GLTFLoader === 'undefined') {
-      console.warn("GLTFLoader not loaded yet, skipping");
-      return;
-    }
-
-    const loader = new THREE.GLTFLoader();
+    const loader = new GLTFLoader();
     const url = `/api/cases/${caseId}/meshes/${meshName}.glb`;
 
     try {
@@ -405,33 +507,40 @@ class AcuCalyxViewer3D {
             child.geometry.computeVertexNormals();
           }
           // Translucent organ shells must not cast solid opaque shadows onto internal calculi
-          const isTranslucent = ['renal_capsule', 'colon', 'ribs', 'nephrons'].includes(organKey);
+          const isTranslucent = ['kidney', 'renal_capsule', 'collecting_system', 'colon', 'ribs', 'nephrons'].includes(organKey);
           child.castShadow = !isTranslucent;
-          child.receiveShadow = true;
+          child.receiveShadow = organKey !== 'stones';
 
           // Anatomical Physical Materials per Substructure
           if (organKey === 'stones') {
             // Natural calcified crystalline stone: pale ivory-gold, high roughness, subtle warm core luminescence
             child.material = new THREE.MeshStandardMaterial({
-              color: 0xfef08a,
-              roughness: 0.82,
+              color: 0xfde047,
+              roughness: 0.72,
               metalness: 0.05,
-              emissive: 0x451a03,
-              emissiveIntensity: 0.40,
+              emissive: 0x713f12,
+              emissiveIntensity: 0.50,
               clippingPlanes: [], // Never clip stone during cross-section slicing
               clipShadows: false,
               side: THREE.DoubleSide
             });
             child.renderOrder = 30; // Always render clearly in front of internal cavities
           } else if (organKey === 'kidney') {
-            // Warm anatomical renal cortex parenchyma with realistic subsurface tone
+            // Warm anatomical mahogany-terracotta renal parenchyma with fibrous subcapsular texture
+            this._ensureGeometryUVs(child.geometry);
+            const caps = this._getCapsuleMaps();
             const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0x8b1e1e, // Deep anatomical cortical crimson
-              roughness: 0.48,
+              color: 0xe6c2b8,
+              map: caps.map,
+              bumpMap: caps.bumpMap,
+              bumpScale: 0.26,
+              roughness: 0.74,
               metalness: 0.02,
-              clearcoat: 0.35,
-              clearcoatRoughness: 0.20,
+              clearcoat: 0.08,
+              clearcoatRoughness: 0.52,
+              emissive: 0x3b1512,
+              emissiveIntensity: 0.16,
               transparent: isTransp,
               opacity: defaultOpacity,
               depthWrite: !isTransp,
@@ -441,14 +550,19 @@ class AcuCalyxViewer3D {
             });
             child.renderOrder = 10;
           } else if (organKey === 'renal_capsule') {
-            // Fibrous renal capsule: deep mahogany glistening outer sheath
+            // Fibrous renal capsule: glistening mahogany outer sheath with subtle capillary grain
+            this._ensureGeometryUVs(child.geometry);
+            const caps = this._getCapsuleMaps();
             const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0x691e1e, // Authentic anatomical glistening mahogany fibrous sheath
-              roughness: 0.35,
-              metalness: 0.04,
-              clearcoat: 0.65,
-              clearcoatRoughness: 0.18,
+              color: 0xf0d6d0,
+              map: caps.map,
+              bumpMap: caps.bumpMap,
+              bumpScale: 0.34,
+              roughness: 0.52,
+              metalness: 0.02,
+              clearcoat: 0.22,
+              clearcoatRoughness: 0.42,
               transparent: isTransp,
               opacity: defaultOpacity,
               depthWrite: !isTransp,
@@ -458,77 +572,87 @@ class AcuCalyxViewer3D {
             });
             child.renderOrder = 11;
           } else if (organKey === 'renal_sinus_fat') {
-            // Warm creamy golden adipose tissue cushioning renal pelvis
+            // Soft translucent adipose tissue cushioning renal pelvis without occluding calyces
+            const fatOpacity = this.isXRayMode ? 0.18 : Math.min(defaultOpacity, 0.45);
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0xfef08a,
-              roughness: 0.60,
+              color: 0xfde68a,
+              roughness: 0.62,
               metalness: 0.02,
-              clearcoat: 0.20,
-              clearcoatRoughness: 0.30,
-              transparent: false,
-              opacity: 1.0,
-              depthWrite: true,
+              clearcoat: 0.15,
+              clearcoatRoughness: 0.35,
+              transparent: true,
+              opacity: fatOpacity,
+              depthWrite: false,
               clippingPlanes: this.clippingPlanes,
               clipShadows: true,
               side: THREE.DoubleSide
             });
-            child.renderOrder = 5;
+            child.renderOrder = 1;
           } else if (organKey === 'medulla_pyramids') {
-            // Striated medullary pyramids: rich anatomical wine/burgundy medulla
+            // Striated fan-shaped medullary pyramids preserving baked dusty-rose vertex striations
+            const hasVCols = Boolean(child.geometry && child.geometry.attributes && child.geometry.attributes.color);
+            const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0x5c1317,
-              roughness: 0.65,
+              color: hasVCols ? 0xe4b2ac : 0xb3524d,
+              vertexColors: hasVCols,
+              roughness: 0.58,
               metalness: 0.02,
-              clearcoat: 0.20,
-              clearcoatRoughness: 0.35,
-              transparent: true,
+              clearcoat: 0.10,
+              clearcoatRoughness: 0.42,
+              transparent: isTransp,
               opacity: defaultOpacity,
+              depthWrite: true,
               clippingPlanes: this.clippingPlanes,
               clipShadows: true,
               side: THREE.DoubleSide
             });
             child.renderOrder = 2;
           } else if (organKey === 'collecting_system') {
-            // Glistening mucosal calyces and pelvis: pale opalescent pearly urothelium (corrected from blue plastic)
+            // Warm satin cream-ivory urothelium matching medical-atlas calyces, pelvis & ureter
+            const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0xf1f5f9, // Natural pearly mucosal ivory-cream urothelium
-              roughness: 0.22,
-              metalness: 0.04,
-              clearcoat: 0.80,
-              clearcoatRoughness: 0.12,
-              transparent: true,
+              color: 0xe8d5b2,
+              roughness: 0.34,
+              metalness: 0.02,
+              clearcoat: 0.45,
+              clearcoatRoughness: 0.22,
+              transparent: isTransp,
               opacity: defaultOpacity,
-              depthWrite: false,
+              depthWrite: true,
               clippingPlanes: this.clippingPlanes,
               clipShadows: true,
               side: THREE.DoubleSide
             });
             child.renderOrder = 3;
           } else if (organKey === 'renal_arteries') {
-            // Arterial tree: scarlet crimson red with high-specular clearcoat
+            // Arterial tree: bright scarlet red with clean specular sheen
+            const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0xdc2626,
-              roughness: 0.32,
-              metalness: 0.08,
-              clearcoat: 0.45,
-              clearcoatRoughness: 0.15,
-              transparent: true,
+              color: 0xd42a24,
+              roughness: 0.30,
+              metalness: 0.06,
+              clearcoat: 0.50,
+              clearcoatRoughness: 0.16,
+              transparent: isTransp,
               opacity: defaultOpacity,
+              depthWrite: true,
               clippingPlanes: this.clippingPlanes,
               clipShadows: true,
               side: THREE.DoubleSide
             });
             child.renderOrder = 4;
           } else if (organKey === 'renal_veins') {
-            // Venous drainage: royal deoxygenated blue
+            // Venous drainage: azure-cobalt blue
+            const isTransp = defaultOpacity < 0.95;
             child.material = new THREE.MeshPhysicalMaterial({
-              color: 0x1d4ed8,
-              roughness: 0.34,
-              metalness: 0.08,
-              clearcoat: 0.40,
-              clearcoatRoughness: 0.20,
-              transparent: true,
+              color: 0x245bc6,
+              roughness: 0.32,
+              metalness: 0.06,
+              clearcoat: 0.45,
+              clearcoatRoughness: 0.18,
+              transparent: isTransp,
               opacity: defaultOpacity,
+              depthWrite: true,
               clippingPlanes: this.clippingPlanes,
               clipShadows: true,
               side: THREE.DoubleSide
@@ -845,24 +969,31 @@ class AcuCalyxViewer3D {
 
   setClinicalView(preset) {
     if (!this.controls || !this.camera) return;
-    const target = new THREE.Vector3(17.0, 14.0, 50.0);
-    let targetPos = new THREE.Vector3(17.0, -160.0, 50.0);
+    const target = this.getKidneyCenter();
+    let dist = 125.0;
+    if (this.meshes['kidney']) {
+      const box = new THREE.Box3().setFromObject(this.meshes['kidney']);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 35.0);
+      dist = Math.max(88.0, Math.min(185.0, maxDim * 2.15));
+    }
+    let targetPos = new THREE.Vector3(target.x, target.y - dist, target.z);
     let targetLookAt = target;
 
     switch (preset) {
       case 'ap':
       case 'posterior':
-        // Anteroposterior 0° direct posterior surgical view
-        targetPos.set(17.0, -160.0, 50.0);
+        // Anteroposterior 0° direct coronal surgical view framed cleanly to organ size
+        targetPos.set(target.x, target.y - dist, target.z);
         break;
       case 'flank':
       case 'lateral':
         // Lateral Flank 90° profile
-        targetPos.set(190.0, 14.0, 50.0);
+        targetPos.set(target.x + dist, target.y, target.z);
         break;
       case 'oblique':
         // 30° Ipsilateral Oblique fluoroscopic working angle
-        targetPos.set(110.0, -130.0, 50.0);
+        targetPos.set(target.x + dist * 0.52, target.y - dist * 0.85, target.z);
         break;
       case 'bullseye':
         // Aligned along active trajectory trocar vector
@@ -1089,6 +1220,31 @@ class AcuCalyxViewer3D {
     this.bivalveMeshesB = {};
   }
 
+  _getSliceableOrgans() {
+    return [
+      'kidney', 'renal_capsule', 'capsule',
+      'medulla_pyramids', 'pyramids',
+      'collecting_system', 'collecting',
+      'renal_arteries', 'arteries',
+      'renal_veins', 'veins',
+      'renal_nerves', 'nerves',
+      'renal_sinus_fat'
+    ];
+  }
+
+  _isCutawayShellOrgan(organKey) {
+    return ['kidney', 'renal_capsule', 'capsule', 'renal_sinus_fat'].includes(organKey);
+  }
+
+  _shouldSliceOrgan(organKey) {
+    if (!this.slicingState || !this.slicingState.enabled) return false;
+    if (this.slicingState.mode === 'cutaway') {
+      // Keep internal pyramids, collecting system, and vessels intact inside the cutaway kidney bed
+      return this._isCutawayShellOrgan(organKey);
+    }
+    return this._getSliceableOrgans().includes(organKey);
+  }
+
   /**
    * Builds dual-half bivalve geometry for visceral renal organs
    */
@@ -1107,17 +1263,7 @@ class AcuCalyxViewer3D {
     this.bivalveMeshesA = {};
     this.bivalveMeshesB = {};
 
-    const SLICEABLE_ORGANS = [
-      'kidney', 'renal_capsule', 'capsule',
-      'medulla_pyramids', 'pyramids',
-      'collecting_system', 'collecting',
-      'renal_arteries', 'arteries',
-      'renal_veins', 'veins',
-      'renal_nerves', 'nerves',
-      'renal_sinus_fat'
-    ];
-
-    for (const key of SLICEABLE_ORGANS) {
+    for (const key of this._getSliceableOrgans()) {
       const orig = this.meshes[key];
       if (!orig) continue;
 
@@ -1142,20 +1288,12 @@ class AcuCalyxViewer3D {
    * Core GPU Slicing & Bivalve Parting Separation Execution
    */
   updateSlicing() {
-    const SLICEABLE_ORGANS = [
-      'kidney', 'renal_capsule', 'capsule',
-      'medulla_pyramids', 'pyramids',
-      'collecting_system', 'collecting',
-      'renal_arteries', 'arteries',
-      'renal_veins', 'veins',
-      'renal_nerves', 'nerves',
-      'renal_sinus_fat'
-    ];
+    const sliceableOrgans = this._getSliceableOrgans();
     if (!this.slicingState.enabled) {
       if (this.bivalveGroupA) this.bivalveGroupA.visible = false;
       if (this.bivalveGroupB) this.bivalveGroupB.visible = false;
       if (this.sliceGizmo) this.sliceGizmo.visible = false;
-      for (const key of SLICEABLE_ORGANS) {
+      for (const key of sliceableOrgans) {
         if (this.meshes[key]) {
           this.meshes[key].visible = (this._layerVisibility[key] !== false);
           this.meshes[key].traverse((c) => {
@@ -1175,13 +1313,6 @@ class AcuCalyxViewer3D {
 
     if (!this.bivalveGroupA || !this.bivalveGroupB) {
       this.buildBivalveHalves();
-    }
-
-    // Hide original sliceable organs so only bivalve halves render
-    for (const key of SLICEABLE_ORGANS) {
-      if (this.meshes[key]) {
-        this.meshes[key].visible = false;
-      }
     }
 
     const normal = this.getCutNormal(this.slicingState.angleYaw, this.slicingState.anglePitch);
@@ -1211,11 +1342,19 @@ class AcuCalyxViewer3D {
     this.bivalveGroupA.visible = true;
     this.bivalveGroupB.visible = isBivalve;
 
-    // Sync visibility inside bivalve groups
-    for (const key of SLICEABLE_ORGANS) {
+    // Sync visibility: outer envelope slices cleanly; internal pyramids, calyces & vessels remain whole inside cutaway bed
+    for (const key of sliceableOrgans) {
       const vis = (this._layerVisibility[key] !== false);
-      if (this.bivalveMeshesA[key]) this.bivalveMeshesA[key].visible = vis;
-      if (this.bivalveMeshesB[key]) this.bivalveMeshesB[key].visible = vis;
+      const sliced = this._shouldSliceOrgan(key);
+      if (this.meshes[key]) {
+        this.meshes[key].visible = sliced ? false : vis;
+      }
+      if (this.bivalveMeshesA[key]) {
+        this.bivalveMeshesA[key].visible = sliced ? vis : false;
+      }
+      if (this.bivalveMeshesB[key]) {
+        this.bivalveMeshesB[key].visible = (isBivalve && sliced) ? vis : false;
+      }
     }
 
     // Update 3D holographic resection disc
@@ -1360,23 +1499,16 @@ class AcuCalyxViewer3D {
 
   setLayerVisibility(organKey, visible) {
     this._layerVisibility[organKey] = visible;
-    const SLICEABLE_ORGANS = [
-      'kidney', 'renal_capsule', 'capsule',
-      'medulla_pyramids', 'pyramids',
-      'collecting_system', 'collecting',
-      'renal_arteries', 'arteries',
-      'renal_veins', 'veins',
-      'renal_nerves', 'nerves',
-      'renal_sinus_fat'
-    ];
+    const sliced = this._shouldSliceOrgan(organKey);
+    const isBivalve = this.slicingState && this.slicingState.mode === 'bivalve';
     if (this.meshes[organKey]) {
-      this.meshes[organKey].visible = (this.slicingState && this.slicingState.enabled && SLICEABLE_ORGANS.includes(organKey)) ? false : visible;
+      this.meshes[organKey].visible = sliced ? false : visible;
     }
     if (this.bivalveMeshesA && this.bivalveMeshesA[organKey]) {
-      this.bivalveMeshesA[organKey].visible = visible;
+      this.bivalveMeshesA[organKey].visible = sliced ? visible : false;
     }
     if (this.bivalveMeshesB && this.bivalveMeshesB[organKey]) {
-      this.bivalveMeshesB[organKey].visible = visible;
+      this.bivalveMeshesB[organKey].visible = (isBivalve && sliced) ? visible : false;
     }
   }
 
@@ -1417,20 +1549,18 @@ class AcuCalyxViewer3D {
 
     this.setLayerOpacity('kidney', targetParenchymaOpacity);
     this.setLayerOpacity('renal_capsule', targetCapsuleOpacity);
+    this.setLayerOpacity('collecting_system', this.isXRayMode ? 0.48 : 0.95);
+    this.setLayerOpacity('medulla_pyramids', this.isXRayMode ? 0.82 : 0.95);
+    this.setLayerOpacity('renal_sinus_fat', this.isXRayMode ? 0.22 : 0.55);
     return this.isXRayMode;
   }
 
   setTheme(theme) {
-    this.currentTheme = theme;
-    if (theme === 'dark') {
-      this.scene.background = new THREE.Color(0x0a0d14);
+    const validTheme = theme === 'dark' ? 'dark' : 'hybrid';
+    this.currentTheme = validTheme;
+    if (validTheme === 'dark') {
+      this.scene.background = new THREE.Color(0x050507);
       if (this.studioShadow) this.studioShadow.visible = false;
-    } else if (theme === 'light') {
-      this.scene.background = new THREE.Color(0xf8fafc);
-      if (this.studioShadow) {
-        this.studioShadow.visible = true;
-        this.studioShadow.material.opacity = 0.25;
-      }
     } else { // hybrid (default)
       this.scene.background = null;
       if (this.studioShadow) {

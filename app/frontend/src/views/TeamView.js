@@ -15,19 +15,22 @@ export class TeamView {
   async mount() {
     if (!this.container) return;
     this.container.innerHTML = `
-      <div class="section-container">
-        <div class="section-header" style="margin-bottom: 16px;">
-          <div>
-            <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">Department &amp; Clinical Team Directory</h2>
-            <p style="color: var(--text-secondary); font-size: 12.5px;">
-              Credentialed endourologists, fellows, and radiologists registered in your institution.
-            </p>
-          </div>
-          <div style="display: flex; gap: 10px; align-items: center;">
-            <input type="text" id="team-search-input" placeholder="Search name, role, NPI, or department..." style="padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); font-size: 12px; min-width: 240px;">
-            <button type="button" class="btn btn-sm" id="btn-team-refresh">Refresh</button>
-          </div>
+      <div class="section-header view-page-header">
+        <div class="view-header-copy">
+          <h2 class="view-title">Department &amp; Clinical Team Directory</h2>
+          <p class="view-subtitle">
+            Credentialed endourologists, fellows, and radiologists registered in your institution.
+          </p>
         </div>
+        <div class="view-header-actions">
+          <div class="search-input-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="team-search-input" class="clinical-search-input" placeholder="Search name, role, NPI, or department...">
+          </div>
+          <button type="button" class="btn btn-sm" id="btn-team-refresh">Refresh</button>
+        </div>
+      </div>
+      <div class="section-container">
         <div id="team-directory-grid" class="team-grid">
           <div style="color: var(--text-muted); padding: 24px;">Loading clinical team directory...</div>
         </div>

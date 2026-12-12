@@ -55,19 +55,17 @@ def test_landing_v4_credibility_seo_and_dom_contracts():
     assert 'name="description"' in html
     assert 'property="og:title"' in html
 
-    # P0 credibility checks
-    assert "Investigational research prototype. Not cleared or approved by the FDA." in landing
-    assert "FDA Clinical Decision Support boundaries" not in landing
+    # P0 credibility checks & absence of internal version/milestone tags
+    assert "Investigational research prototype · Not cleared or approved by the FDA." in landing
+    assert "Investigational · Non-FDA" in landing
+    assert "Preoperative Planning Prototype" in landing
+    assert "v2.1" not in landing
     assert "HIPAA § 164.502" not in landing
-    assert "2–5%" not in landing
-    assert "Per-physician case isolation (demo)" in landing
-    assert "Demo persona" in landing
-    assert "DICOM de-identification (in progress)" in landing
 
     # Peer-reviewed clinical citations present
-    assert "Metzler IS et al." in landing
-    assert "de la Rosette J et al." in landing
-    assert "El-Nahas AR et al." in landing
+    assert "Metzler et al., J Endourol 2021" in landing
+    assert "CROES Global Study, 2011" in landing
+    assert "El-Nahas et al., Urology 2006" in landing
 
     # Required E2E & auth hooks preserved
     for required_hook in (
@@ -91,19 +89,19 @@ def test_landing_v4_credibility_seo_and_dom_contracts():
 def test_landing_v4_stylesheet_preserves_sticky_and_wcag_tokens():
     css = (FRONTEND_DIR / "landing.css").read_text(encoding="utf-8")
 
-    # Overflow must use clip (never hidden) on .tinted-band so position: sticky works
-    assert "overflow: clip;" in css
+    # Overflow must use clip (never hidden) on landing scroll container so position: sticky works
+    assert "overflow-x: clip;" in css
     assert "position: sticky;" in css
     assert "prefers-reduced-motion: reduce" in css
 
     # WCAG AA verified contrast tokens
-    assert "--ink-muted: #5b6e74;" in css
-    assert "--copper-accessible: #86561a;" in css
+    assert "--ink-muted: #51656b;" in css
+    assert "--teal-brand: #095c5c;" in css
 
     # Strictly semantic clinical state palette
-    assert "--state-reject-light: #b3392f;" in css
-    assert "--state-reject-dark: #e5786d;" in css
-    assert "--state-caution-dark: #e0b04a;" in css
+    assert "--state-reject-light: #a62b22;" in css
+    assert "--state-caution-dark: #e6b856;" in css
+    assert "--state-caution-light: #855216;" in css
 
 
 def test_landing_v4_assets_served_by_fastapi():

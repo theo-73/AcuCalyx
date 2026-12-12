@@ -148,25 +148,25 @@ export class CaseDetailView {
 
     this.container.innerHTML = `
       <div class="section-container">
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
-              <button type="button" class="btn btn-sm" id="btn-case-back">← Back to Directory</button>
-              <span class="meta-tag">${safeCaseId}</span>
+        <div class="section-header" style="margin-bottom: 0; align-items: center;">
+          <div class="view-header-copy">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+              <button type="button" class="btn btn-xs" id="btn-case-back">← Directory</button>
+              <span class="meta-tag" style="font-family: var(--font-mono);">${safeCaseId}</span>
               <span class="meta-tag laterality-${safeSideLower}">${safeSide} KIDNEY</span>
               <span class="state-badge ${escapeHtml(stateClass)}">${escapeHtml(stateLabel)}</span>
             </div>
-            <h2 style="font-size: 20px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
+            <h2 class="view-title" style="margin-bottom: 4px;">
               Patient Dossier — ${safePtId}
             </h2>
             <p style="font-size: 12.5px; color: var(--text-secondary);">
-              Attending: <strong>${escapeHtml(meta.owner_doctor_name || 'Assigned Clinician')}</strong>
-              · Privacy Vault: <strong>${escapeHtml(meta.privacy_status || 'RESTRICTED_ATTENDING_ONLY')}</strong>
+              Attending: <strong style="color: var(--text-primary);">${escapeHtml(meta.owner_doctor_name || 'Assigned Clinician')}</strong>
+              · Privacy Vault: <span class="meta-tag" style="margin-left: 4px;">${escapeHtml(meta.privacy_status === 'RESTRICTED_ATTENDING_ONLY' ? 'Attending-Only Vault' : (meta.privacy_status || 'Attending-Only Vault'))}</span>
             </p>
           </div>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <div class="view-header-actions">
             <button type="button" class="btn btn-primary" id="btn-case-open-cockpit">
-              Open in 3D Rehearsal Cockpit →
+              Open in 3D Cockpit →
             </button>
             <button type="button" class="btn" id="btn-case-open-workbench">
               Planning Workbench
@@ -206,9 +206,10 @@ export class CaseDetailView {
               <div>
                 <label for="case-edit-sex">Sex</label>
                 <select id="case-edit-sex">
+                  <option value="UNKNOWN" ${!meta.patient_sex || meta.patient_sex === 'UNKNOWN' ? 'selected' : ''}>Unknown / Unspecified</option>
                   <option value="M" ${meta.patient_sex === 'M' ? 'selected' : ''}>M</option>
                   <option value="F" ${meta.patient_sex === 'F' ? 'selected' : ''}>F</option>
-                  <option value="O" ${meta.patient_sex === 'O' ? 'selected' : ''}>Other / Unspecified</option>
+                  <option value="O" ${meta.patient_sex === 'O' ? 'selected' : ''}>Other</option>
                 </select>
               </div>
             </div>

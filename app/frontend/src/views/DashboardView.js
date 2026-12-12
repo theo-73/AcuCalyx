@@ -168,8 +168,9 @@ export class DashboardView {
       const safeMrn = escapeHtml(c.patient_id || c.case_id);
       items.push(`
         <div class="dashboard-alert-item alert-stale">
-          <div>
-            <strong>STALE PLAN WARNING (${safeMrn}):</strong> Clinician override altered anatomy/target after trajectory synthesis. Re-run planning before rehearsal.
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span class="alert-dot-indicator alert-dot-stale" aria-hidden="true"></span>
+            <span><strong style="font-family: var(--font-mono); color: var(--text-primary);">${safeMrn}</strong> · Preoperative anatomy/target edited after trajectory synthesis. Re-run planning prior to rehearsal.</span>
           </div>
           <button type="button" class="btn btn-xs" data-case-id="${safeId}" onclick="window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))">Inspect Dossier</button>
         </div>
@@ -181,16 +182,26 @@ export class DashboardView {
       const safeMrn = escapeHtml(c.patient_id || c.case_id);
       items.push(`
         <div class="dashboard-alert-item alert-interlock">
-          <div>
-            <strong>U1 / U2 INTERLOCK PENDING (${safeMrn}):</strong> Laterality (U1) and operative pose registration (U2) must be verified prior to surgical planning.
+          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+            <span class="alert-dot-indicator alert-dot-interlock" aria-hidden="true"></span>
+            <span><strong style="font-family: var(--font-mono); color: var(--text-primary);">${safeMrn}</strong> · Laterality (U1) and operative pose alignment (U2) await verification.</span>
           </div>
           <button type="button" class="btn btn-xs" data-case-id="${safeId}" onclick="window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))">Verify Gates</button>
         </div>
       `);
     });
 
-    banner.style.display = 'flex';
-    banner.innerHTML = items.join('');
+    const totalAttention = staleCases.length + pendingInterlockCases.slice(0, 4).length;
+    banner.style.display = 'block';
+    banner.innerHTML = `
+      <div class="dashboard-alerts-group">
+        <div class="dashboard-alerts-group-header">
+          <span>Preoperative Attention Queue · ${totalAttention} Case${totalAttention === 1 ? '' : 's'} Requiring Action</span>
+          <span style="font-weight: 500; color: var(--text-secondary);">Safety Interlock &amp; Freshness Checks</span>
+        </div>
+        ${items.join('')}
+      </div>
+    `;
   }
 
   renderSchedule(cases = []) {
@@ -200,7 +211,7 @@ export class DashboardView {
     if (cases.length === 0) {
       tbody.innerHTML = `
         <tr>
-          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 32px;">
+          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 36px;">
             No patient cases in your private vault yet. Click <strong>"+ Add Demo Patient"</strong> or drop a CT archive above.
           </td>
         </tr>
@@ -215,7 +226,10 @@ export class DashboardView {
       const safePtId = escapeHtml(c.patient_id || c.case_id);
       const safeIndication = escapeHtml(c.clinical_indication || 'Lower pole nephrolithiasis (>20mm)');
       const stateLabel = c.is_stale ? 'STALE PLAN' : (c.state || '');
-      const stateClass = c.is_stale ? 'state-stale' : escapeHtml(`state-${(c.state || '').toLowerCase()}`);
+      const rawState = (c.state || '').toLowerCase();
+      const stateClass = c.is_stale
+        ? 'state-stale'
+        : (rawState.includes('final') || rawState.includes('plan_generated') ? 'state-planned' : escapeHtml(`state-${rawState}`));
       const safeOwner = escapeHtml(c.owner_doctor_name ? c.owner_doctor_name.split(',')[0] : 'Unassigned');
       const safeDate = escapeHtml(c.scheduled_procedure_date ? String(c.scheduled_procedure_date).slice(0, 10) : 'Unscheduled');
       const safeCaseId = escapeHtml(c.case_id);
@@ -225,16 +239,18 @@ export class DashboardView {
           <td>
             <a href="#/cases/${encodeURIComponent(c.case_id)}" style="color: var(--accent-cyan); font-family: var(--font-mono); font-weight: 700; text-decoration: none;">${safePtId}</a>
           </td>
-          <td>${safeIndication}</td>
+          <td style="color: var(--text-primary);">${safeIndication}</td>
           <td><span class="meta-tag laterality-${safeSideLower}">${safeSide}</span></td>
-          <td>${safeDate}</td>
+          <td class="tabular-nums" style="color: var(--text-secondary);">${safeDate}</td>
           <td><span class="state-badge ${stateClass}">${escapeHtml(stateLabel)}</span></td>
-          <td>${safeOwner}</td>
-          <td style="white-space: nowrap;">
-            <button type="button" class="btn btn-xs" data-case-id="${safeCaseId}" onclick="window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))">Dossier</button>
-            <button type="button" class="btn btn-xs btn-primary" data-case-id="${safeCaseId}" onclick="window.portalSelectCaseAndRehearse(this.dataset.caseId)">
-              <span>Rehearse</span>
-            </button>
+          <td style="color: var(--text-secondary);">${safeOwner}</td>
+          <td style="white-space: nowrap; text-align: right;">
+            <div style="display: inline-flex; gap: 6px; justify-content: flex-end;">
+              <button type="button" class="btn btn-xs" data-case-id="${safeCaseId}" onclick="window.portalNavigateTo('cases/' + encodeURIComponent(this.dataset.caseId))">Dossier</button>
+              <button type="button" class="btn btn-xs btn-primary" data-case-id="${safeCaseId}" onclick="window.portalSelectCaseAndRehearse(this.dataset.caseId)">
+                <span>Rehearse</span>
+              </button>
+            </div>
           </td>
         </tr>
       `;

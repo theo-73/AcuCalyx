@@ -126,7 +126,7 @@ export class Router {
       workbench: 'Multi-Tract Planning Workbench',
       learning: 'Privacy-Preserving Federated Learning',
       usability: 'Human Factors & Cognitive Workload (IEC 62366)',
-      validation: 'M15-V CT Urography Validation Gate',
+      validation: 'CT Urography Validation Gate',
       team: 'Department & Clinical Team Directory',
       settings: 'Physician Profile & Privacy Controls',
       'not-found': 'Route Not Found (404)'

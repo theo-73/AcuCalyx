@@ -15,7 +15,7 @@ function copyRuntimeAssetsPlugin() {
           fs.copyFileSync(src, dest);
         }
       }
-      for (const dirName of ['vendor', 'fonts', 'assets']) {
+      for (const dirName of ['fonts', 'assets']) {
         const dirSrc = path.join(rootDir, dirName);
         const dirDest = path.join(distDir, dirName);
         if (fs.existsSync(dirSrc)) {
@@ -40,6 +40,19 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    assetsDir: 'assets'
+    assetsDir: 'assets',
+    chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: [
+            'three',
+            'three/examples/jsm/controls/OrbitControls.js',
+            'three/examples/jsm/loaders/GLTFLoader.js',
+            'three/examples/jsm/renderers/CSS2DRenderer.js'
+          ]
+        }
+      }
+    }
   }
 });

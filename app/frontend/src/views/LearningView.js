@@ -58,13 +58,13 @@ export class LearningView {
         const isPos = v >= 0;
         const absPct = Math.min(100, Math.abs(v) * 80);
         return `
-          <div style="margin-bottom: 12px;">
-            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px;">
-              <span>${escapeHtml(labels[k] || k)}</span>
-              <strong style="color: ${isPos ? 'var(--accent-teal)' : 'var(--accent-red)'}">${Number(v).toFixed(3)}</strong>
+          <div style="margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px;">
+              <span style="color: var(--text-primary); font-weight: 500;">${escapeHtml(labels[k] || k)}</span>
+              <strong class="tabular-nums" style="color: ${isPos ? 'var(--accent-teal)' : 'var(--accent-red)'}">${Number(v).toFixed(3)}</strong>
             </div>
-            <div style="height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden;">
-              <div style="width: ${absPct}%; height: 100%; background: ${isPos ? 'var(--accent-teal)' : 'var(--accent-red)'}; border-radius: 3px;"></div>
+            <div style="height: 6px; background: var(--border-color); border-radius: 999px; overflow: hidden;">
+              <div style="width: ${absPct}%; height: 100%; background: ${isPos ? 'var(--accent-teal)' : 'var(--accent-red)'}; border-radius: 999px; transition: width 260ms var(--ease-ui);"></div>
             </div>
           </div>
         `;
@@ -76,12 +76,12 @@ export class LearningView {
     if (tbody && data.recent_audit_log) {
       tbody.innerHTML = data.recent_audit_log.map(a => `
         <tr>
-          <td><code style="color: var(--accent-cyan); font-size: 11px;">${escapeHtml(a.audit_id)}</code></td>
+          <td><code style="color: var(--accent-cyan); font-size: 11.5px; font-weight: 600;">${escapeHtml(a.audit_id)}</code></td>
           <td>${escapeHtml(a.doctor_name ? a.doctor_name.split(',')[0] : a.doctor_id)}</td>
-          <td><span class="dp-tag">DP-SGD (C=${escapeHtml(a.l2_grad_norm_after_clip)})</span></td>
-          <td><strong>ε = +${Number(a.epsilon_spent).toFixed(2)}</strong></td>
-          <td><code style="color: #a78bfa; font-size: 11px;">${escapeHtml(a.privacy_proof_hash)}</code></td>
-          <td><span class="state-badge state-ready">VERIFIED</span></td>
+          <td><span class="meta-tag">DP-SGD (C=${escapeHtml(a.l2_grad_norm_after_clip)})</span></td>
+          <td class="tabular-nums"><strong>ε = +${Number(a.epsilon_spent).toFixed(2)}</strong></td>
+          <td><code style="color: var(--text-secondary); font-size: 11.5px;">${escapeHtml(a.privacy_proof_hash)}</code></td>
+          <td><span class="state-badge state-planned">VERIFIED</span></td>
         </tr>
       `).join('');
     }

@@ -75,10 +75,10 @@ export class Sidebar {
       stateEl.className = `case-card-state state-${meta.state.toLowerCase()}`;
     }
     if (patientEl) {
-      const ptId = meta.patient_id || 'PT-7821';
-      const age = meta.patient_age || 54;
-      const sex = meta.patient_sex || 'M';
-      patientEl.textContent = `${ptId} (${age}y / ${sex})`;
+      const ptId = meta.patient_id || 'Unassigned';
+      const age = (meta.patient_age != null && meta.patient_age !== '') ? `${meta.patient_age}y` : 'Age N/A';
+      const sex = meta.patient_sex || 'Unknown';
+      patientEl.textContent = `${ptId} (${age} / ${sex})`;
     }
   }
 

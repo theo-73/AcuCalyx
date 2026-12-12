@@ -52,7 +52,7 @@ export function applyHardwareDefaultsToDom(prefs = getUserPreferences()) {
 }
 
 export function applyAppTheme(theme = 'hybrid') {
-  const validTheme = ['hybrid', 'light', 'dark'].includes(theme) ? theme : 'hybrid';
+  const validTheme = theme === 'dark' ? 'dark' : 'hybrid';
   document.documentElement.setAttribute('data-theme', validTheme);
   const topSel = document.getElementById('theme-select');
   if (topSel && topSel.value !== validTheme) topSel.value = validTheme;
@@ -202,7 +202,7 @@ export function registerGlobalBridges({ authService, learningService, router, sh
       btn.textContent = 'Computing Local DP-SGD Gradients...';
     }
     try {
-      const data = await learningService.trainLocal();
+      const data = await learningService.trainLocalModel();
       showToast?.(`Differentially Private update committed! Proof: ${data.privacy_proof_hash}`, 'success');
       if (router?.currentRoute === 'learning') {
         router.handleHashChange(true);

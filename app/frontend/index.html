@@ -17,11 +17,7 @@
   <link rel="stylesheet" href="landing.css?v=20261209_04">
   
   <!-- Three.js and Loaders -->
-  <!-- Three.js and Loaders (Air-Gapped Offline Clinical Deployment & Fallback) -->
-  <script src="vendor/three.min.js"></script>
-  <script src="vendor/OrbitControls.js"></script>
-  <script src="vendor/GLTFLoader.js"></script>
-  <script src="vendor/CSS2DRenderer.js"></script>
+  <!-- Three.js 0.160.1 and addons are bundled via Vite ES modules (src/viewport/Viewer3D.js) -->
 
 
 </head>
@@ -235,19 +231,18 @@
           <button id="btn-provenance" class="btn btn-sm" title="Cryptographic SHA-256 Provenance Manifest">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>Audit</span>
           </button>
-          <button id="btn-usability-study" class="btn btn-sm" style="background: rgba(147, 51, 234, 0.12); border: 1px solid #9333ea; color: #7e22ce; font-weight: 600;" onclick="openUsabilityStudyModal()" title="IEC 62366-1 Formative Usability Pilot Walkthrough">
+          <button id="btn-usability-study" class="btn btn-sm" style="border-color: var(--border-accent); color: var(--text-primary); font-weight: 600;" onclick="openUsabilityStudyModal()" title="IEC 62366-1 Formative Usability Pilot Walkthrough">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31M14 2v7.31M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0"/></svg> <span>Usability</span>
           </button>
-          <button id="btn-validation-gate" class="btn btn-sm" style="background: rgba(4, 120, 87, 0.12); border: 1px solid var(--accent-teal); color: var(--accent-teal); font-weight: 600;" onclick="openValidationGateModal()" title="Milestone M15-V CTU Multi-Reader & VMTK Benchmark Gate">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>M15-V</span>
+          <button id="btn-validation-gate" class="btn btn-sm" style="background: rgba(4, 120, 87, 0.1); border: 1px solid var(--accent-teal); color: var(--accent-teal); font-weight: 600;" onclick="openValidationGateModal()" title="CT Urography Multi-Reader & VMTK Validation Gate">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Validation</span>
           </button>
         </div>
 
         <div class="topbar-right" style="margin-left: auto; display: flex; align-items: center; gap: 8px;">
           <div id="topbar-auth-actions" style="display: flex; align-items: center; gap: 6px;"></div>
-          <select id="theme-select" class="theme-select" onchange="applyAppTheme(this.value)" style="width: 78px; padding: 3px 6px; font-size: 10.5px;" title="Switch Theme">
+          <select id="theme-select" class="theme-select" onchange="applyAppTheme(this.value)" style="width: 86px; padding: 3px 6px; font-size: 11px;" title="Switch Theme">
             <option value="hybrid" selected>Clinical</option>
-            <option value="light">Light</option>
             <option value="dark">Dark OR</option>
           </select>
         </div>
@@ -268,23 +263,23 @@
                 <span class="landing-brand-emblem" aria-hidden="true">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2">
                     <circle cx="12" cy="12" r="8.5" stroke="#2dd4bf"/>
-                    <circle cx="12" cy="12" r="2.3" fill="#e0b04a"/>
+                    <circle cx="12" cy="12" r="2.5" fill="#e0b04a"/>
                   </svg>
                 </span>
                 <span class="landing-brand-title">Acu<span>Calyx</span></span>
-                <span class="landing-proto-note">Research Prototype · v2.1</span>
+                <span class="landing-proto-note">Preoperative Planning Prototype</span>
               </a>
 
               <nav class="landing-nav-links" aria-label="Landing Sections">
-                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Product pipeline</a>
-                <a href="#landing-safety" data-landing-scroll="landing-safety">Safety gates</a>
-                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation &amp; limits</a>
-                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Demo personas</a>
+                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Workflow</a>
+                <a href="#landing-safety" data-landing-scroll="landing-safety">3D Engine</a>
+                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation</a>
+                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Sandboxes</a>
               </nav>
 
               <div class="landing-nav-actions">
                 <button type="button" class="landing-btn landing-btn-ghost" id="landing-btn-signin">Sign in</button>
-                <button type="button" class="landing-btn landing-btn-primary" id="landing-btn-launch-demo">Try the demo</button>
+                <button type="button" class="landing-btn landing-btn-primary" id="landing-btn-launch-demo">Launch demo</button>
                 <button
                   type="button"
                   class="landing-mobile-menu-btn"
@@ -304,10 +299,10 @@
 
             <div class="landing-mobile-drawer" id="landing-mobile-drawer">
               <div class="landing-mobile-drawer-links">
-                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Product pipeline</a>
-                <a href="#landing-safety" data-landing-scroll="landing-safety">Safety gates</a>
-                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation &amp; limits</a>
-                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Demo personas</a>
+                <a href="#landing-workflow" data-landing-scroll="landing-workflow">Workflow</a>
+                <a href="#landing-safety" data-landing-scroll="landing-safety">3D Engine</a>
+                <a href="#landing-limits" data-landing-scroll="landing-limits">Validation</a>
+                <a href="#landing-capabilities" data-landing-scroll="landing-capabilities">Sandboxes</a>
               </div>
               <button type="button" class="landing-btn landing-btn-ghost" id="landing-mobile-btn-signin" style="width: 100%;">
                 Sign in or create account
@@ -336,30 +331,29 @@
                 <div class="landing-container" style="width: 100%;">
                   <div class="hero-copy">
                     <div class="hero-context">
-                      <span class="clinical-state state-caution-dark">Investigational prototype</span>
-                      <span>Not cleared or approved by the FDA</span>
+                      <span class="clinical-state state-caution-dark">Investigational · Non-FDA</span>
+                      <span>Preoperative PCNL Workstation</span>
                     </div>
                     <h1 class="hero-headline">
-                      Percutaneous renal access,<br />
-                      <em>before the first incision.</em>
+                      Renal access,<br />
+                      <em>planned before incision.</em>
                     </h1>
                     <p class="hero-lead">
-                      AcuCalyx is an open-source research workstation for preoperative PCNL planning—evaluating calyceal access corridors from thin-slice CT, checking signed-distance organ clearances, and rehearsing C-arm fluoroscopy angles before surgery.
+                      Rank CT-to-calyx tracts, verify visceral clearances, and rehearse C-arm angles in 3D.
                     </p>
                     <div class="hero-ctas">
                       <button type="button" class="landing-btn landing-btn-primary landing-btn-lg" id="landing-hero-demo">
-                        Try the demo <span class="arrow">&rarr;</span>
+                        Launch demo <span class="arrow">&rarr;</span>
                       </button>
                       <button type="button" class="landing-btn landing-btn-ghost landing-btn-lg" id="landing-hero-signin">
                         Sign in
                       </button>
                     </div>
-                    <p class="hero-illust-note">
-                      Illustrative anatomical diagram shown · Real workstation captures &amp; 3D video follow below.
-                    </p>
                   </div>
                 </div>
               </div>
+
+              <div class="hero-art-tag" aria-hidden="true">Illustrative coronal anatomy · Lower-pole corridor</div>
 
               <div class="hero-mobile-art">
                 <img
@@ -374,82 +368,66 @@
               <div class="proof-bar">
                 <div class="proof-bar-inner">
                   <div class="proof-items">
-                    <span><span class="proof-num">459</span>automated tests passing</span>
-                    <span><span class="proof-num">U1–U5</span>fail-closed safety gates</span>
+                    <span><span class="proof-num">465</span>automated checks</span>
+                    <span><span class="proof-num">U1–U5</span>safety interlocks</span>
                     <span><span class="proof-num">SHA-256</span>plan provenance</span>
-                    <span>DICOM de-identification (in progress)</span>
+                    <span><span class="proof-num">3D WebGL</span>air-gapped Three.js</span>
                   </div>
                   <div class="proof-links">
-                    <a href="https://github.com/theo-73/AcuCalyx" target="_blank" rel="noopener noreferrer">GitHub repository &rarr;</a>
-                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs/regulatory" target="_blank" rel="noopener noreferrer">Architecture &amp; docs &rarr;</a>
+                    <a href="https://github.com/theo-73/AcuCalyx" target="_blank" rel="noopener noreferrer">GitHub &rarr;</a>
+                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs/regulatory" target="_blank" rel="noopener noreferrer">Docs &rarr;</a>
                   </div>
                 </div>
               </div>
             </section>
 
-            <!-- ACT II: Cited Clinical Context -->
-            <section class="context-band tinted-band">
-              <div
-                class="ambient-wash"
-                aria-hidden="true"
-                style="width: 460px; height: 460px; top: -120px; right: -80px; background: rgba(13, 110, 110, 0.11);"
-              ></div>
+            <!-- ACT II: Clinical Motivation (Compact Quantitative Strip) -->
+            <section class="context-band">
               <div class="landing-container">
-                <p class="section-intro-label reveal">Clinical motivation</p>
-                <h2 class="editorial-statement reveal reveal-delay-1">
-                  Reconstructing 3D calyceal geometry from flat axial CT slices remains one of endourology’s steepest technical barriers.
+                <h2 class="editorial-statement reveal">
+                  Flat axial CT slices obscure 3D calyceal geometry.
                 </h2>
 
                 <div class="stats-ledger">
-                  <div class="stat-card fx-card reveal">
-                    <div class="stat-number"><span data-count="32.3" data-decimals="1">32.3</span><span class="unit">%</span><sup>[1]</sup></div>
-                    <p class="stat-caption">
-                      of US PCNL procedures in 2017 had <em>de novo</em> renal access established by the operating urologist (up from 12.8% in 2007; remaining cases relied on external access).
-                    </p>
+                  <div class="stat-card reveal">
+                    <div class="stat-number"><span data-count="32.3" data-decimals="1">32.3</span><span class="unit">%</span></div>
+                    <p class="stat-caption">Urologist-led <em>de novo</em> PCNL access</p>
+                    <p class="stat-cite">Metzler et al., J Endourol 2021 (n = 19,743)</p>
                   </div>
-                  <div class="stat-card fx-card reveal reveal-delay-1">
-                    <div class="stat-number"><span data-count="7.8" data-decimals="1">7.8</span><span class="unit">%</span><sup>[2]</sup></div>
-                    <p class="stat-caption">
-                      significant bleeding rate (and 1.8% pleural hydrothorax rate) prospectively recorded across 5,803 global PCNL procedures.
-                    </p>
+                  <div class="stat-card reveal reveal-delay-1">
+                    <div class="stat-number"><span data-count="7.8" data-decimals="1">7.8</span><span class="unit">%</span></div>
+                    <p class="stat-caption">Significant bleeding &amp; 1.8% hydrothorax risk</p>
+                    <p class="stat-cite">CROES Global Study, 2011 (n = 5,803)</p>
                   </div>
-                  <div class="stat-card fx-card reveal reveal-delay-2">
-                    <div class="stat-number">&lt;&thinsp;<span data-count="1" data-decimals="0">1</span><span class="unit">%</span><sup>[3]</sup></div>
-                    <p class="stat-caption">
-                      retrorenal colonic perforation incidence—rare (0.3% across 5,039 procedures) but serious, and associated primarily with lower-calyceal tracts.
-                    </p>
+                  <div class="stat-card reveal reveal-delay-2">
+                    <div class="stat-number">&lt;&thinsp;<span data-count="1" data-decimals="0">1</span><span class="unit">%</span></div>
+                    <p class="stat-caption">Retrorenal colon injury (0.3% lower-pole risk)</p>
+                    <p class="stat-cite">El-Nahas et al., Urology 2006 (n = 5,039)</p>
                   </div>
-                </div>
-
-                <div class="citations-list reveal reveal-delay-2">
-                  <span>[1] Metzler IS et al. <em>Surgical Trends in Nephrolithiasis: Increasing De Novo Renal Access by Urologists for Percutaneous Nephrolithotomy.</em> J Endourol. 2021 (n = 19,743 US claims, 2007–2017).</span>
-                  <span>[2] de la Rosette J et al. <em>The Clinical Research Office of the Endourological Society Percutaneous Nephrolithotomy Global Study.</em> J Endourol. 2011;25(1):11–17 (n = 5,803 patients, 96 centers).</span>
-                  <span>[3] El-Nahas AR et al. <em>Colonic perforation during percutaneous nephrolithotomy: study of risk factors.</em> Urology. 2006;67(5):937–941 (15 perforations in 5,039 procedures; 0.3%).</span>
                 </div>
               </div>
             </section>
 
-            <!-- ACT III: Sticky 3-Stage Pipeline (Real Product Captures) -->
-            <section id="landing-workflow" class="scrolly-band tinted-band">
+            <!-- ACT III: Interactive Workstation Showcase -->
+            <section id="landing-workflow" class="scrolly-band">
               <div class="landing-container">
                 <div class="scrolly-header reveal">
-                  <p class="section-intro-label">Inside the workstation</p>
-                  <h2 class="scrolly-title">Actual workstation captures across planning, fail-closed rejection, and timeout export.</h2>
+                  <h2 class="scrolly-title">Three checkpoints from CT scan to surgical timeout.</h2>
                   <p class="scrolly-sub">
-                    Scroll through the three stages below—each frame is captured directly from the running AcuCalyx FastAPI and WebGL application on synthetic phantom data.
+                    Select any stage or scroll to inspect live captures from the workstation.
                   </p>
                 </div>
 
                 <div class="scrolly-grid">
-                  <div class="scrolly-chapters">
-                    <article class="chapter active" data-step="0">
+                  <div class="scrolly-chapters" role="tablist" aria-label="Workstation stages">
+                    <article class="chapter active" data-step="0" tabindex="0" role="tab" aria-selected="true">
                       <div class="chapter-step-line">
-                        <span>Stage 1 of 3</span>
-                        <span class="clinical-state state-pass-light">PASSED · 2 tracts ranked</span>
+                        <span class="chapter-idx">01</span>
+                        <span class="clinical-state state-pass-light">2 TRACTS RANKED</span>
                       </div>
-                      <h3>3D rehearsal cockpit &amp; stone burden metrics</h3>
+                      <h3>3D Cockpit &amp; Pareto Corridors</h3>
                       <p>
-                        Translucent X-ray silhouette view of the 3D kidney alongside stone volumetry, Hounsfield attenuation, Pareto candidate cards, and synchronized axial CT corridor keyframes. DICOM header de-identification is currently in progress.
+                        Ranked calyx tracts, stone radiodensity metrics, and synchronized axial CT slices.
                       </p>
                       <img
                         class="mobile-chapter-shot"
@@ -458,18 +436,18 @@
                         height="900"
                         loading="lazy"
                         decoding="async"
-                        alt="Actual screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe on a synthetic phantom"
+                        alt="Screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe"
                       />
                     </article>
 
-                    <article class="chapter" data-step="1">
+                    <article class="chapter" data-step="1" tabindex="0" role="tab" aria-selected="false">
                       <div class="chapter-step-line">
-                        <span>Stage 2 of 3</span>
-                        <span class="clinical-state state-reject-light">HALTED · 0 tracts emitted</span>
+                        <span class="chapter-idx">02</span>
+                        <span class="clinical-state state-reject-light">FAIL-CLOSED HALT</span>
                       </div>
-                      <h3>Fail-closed “no safe plan” &amp; precondition gates</h3>
+                      <h3>Precondition &amp; Clearance Gate</h3>
                       <p>
-                        When pre-access laterality verification (U1), operative pose confirmation (U2), or minimum visceral clearance thresholds are not satisfied, planning halts explicitly with zero emitted trajectories instead of offering a fallback path.
+                        Emits zero paths whenever laterality (U1), pose (U2), or visceral clearance fails.
                       </p>
                       <img
                         class="mobile-chapter-shot"
@@ -478,18 +456,18 @@
                         height="900"
                         loading="lazy"
                         decoding="async"
-                        alt="Actual screenshot of AcuCalyx halting plan generation fail-closed with zero available candidates when Interlock U1 laterality verification is incomplete"
+                        alt="Screenshot of AcuCalyx halting fail-closed with zero candidates when Interlock U1 laterality verification is incomplete"
                       />
                     </article>
 
-                    <article class="chapter" data-step="2">
+                    <article class="chapter" data-step="2" tabindex="0" role="tab" aria-selected="false">
                       <div class="chapter-step-line">
-                        <span>Stage 3 of 3</span>
-                        <span class="clinical-state state-caution-light">SYNTHETIC PHANTOM EXAMPLE</span>
+                        <span class="chapter-idx">03</span>
+                        <span class="clinical-state state-caution-light">PDF BRIEFING</span>
                       </div>
-                      <h3>Auditable preoperative PDF &amp; C-arm readback</h3>
+                      <h3>Surgical Timeout Export</h3>
                       <p>
-                        Generates a two-page preoperative planning PDF containing axial and coronal needle-corridor keyframes, stone density distribution, Bull’s-Eye and 90° Progression C-arm angles, a verbal readback checklist, and an input SHA-256 hash.
+                        Two-page PDF with C-arm Bull’s-Eye angles, verbal script, and SHA-256 hash.
                       </p>
                       <img
                         class="mobile-chapter-shot"
@@ -498,7 +476,7 @@
                         height="900"
                         loading="lazy"
                         decoding="async"
-                        alt="Actual screenshot of AcuCalyx two-page auditable preoperative planning PDF report showing CT corridor keyframes, stone attenuation table, and C-arm verbal readback protocol"
+                        alt="Screenshot of AcuCalyx two-page auditable preoperative planning PDF report showing CT keyframes and C-arm readback protocol"
                       />
                     </article>
                   </div>
@@ -508,9 +486,14 @@
                       <div class="product-window-bar">
                         <div class="window-title-group">
                           <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                          <span class="window-route" id="landing-stage-route">localhost:8000/#/cockpit — Synthetic phantom example</span>
+                          <span class="window-route" id="landing-stage-route">AcuCalyx Cockpit · Synthetic phantom</span>
                         </div>
-                        <span class="clinical-state state-pass-dark" id="landing-stage-state">PLAN_GENERATED</span>
+                        <div class="stage-switcher" aria-label="Quick stage switch">
+                          <button type="button" class="stage-switch-btn active" data-stage-btn="0">Cockpit</button>
+                          <button type="button" class="stage-switch-btn" data-stage-btn="1">Safety Halt</button>
+                          <button type="button" class="stage-switch-btn" data-stage-btn="2">Timeout PDF</button>
+                          <span class="clinical-state state-pass-dark" id="landing-stage-state">PLAN_GENERATED</span>
+                        </div>
                       </div>
 
                       <div class="stage-media">
@@ -522,7 +505,7 @@
                           height="900"
                           loading="lazy"
                           decoding="async"
-                          alt="Actual screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe"
+                          alt="Screenshot of AcuCalyx 3D Rehearsal Cockpit showing translucent kidney anatomy, Pareto candidate cards, and axial CT keyframe"
                         />
                         <img
                           class="stage-slide"
@@ -532,7 +515,7 @@
                           height="900"
                           loading="lazy"
                           decoding="async"
-                          alt="Actual screenshot of AcuCalyx fail-closed halt showing 0 available candidates and Interlock U1 precondition error"
+                          alt="Screenshot of AcuCalyx fail-closed halt showing 0 available candidates and Interlock U1 precondition error"
                         />
                         <img
                           class="stage-slide"
@@ -542,13 +525,13 @@
                           height="900"
                           loading="lazy"
                           decoding="async"
-                          alt="Actual screenshot of AcuCalyx two-page preoperative planning PDF report with CT keyframes and C-arm verbal readback protocol"
+                          alt="Screenshot of AcuCalyx two-page preoperative planning PDF report with CT keyframes and C-arm verbal readback protocol"
                         />
                       </div>
 
                       <div class="stage-caption-bar">
-                        <span id="landing-stage-desc">Live 3D Rehearsal Cockpit · X-ray silhouette &amp; Pareto sidebar</span>
-                        <span>Illustrative synthetic phantom run</span>
+                        <span id="landing-stage-desc">X-ray kidney silhouette · Pareto ranking &amp; axial CT slice</span>
+                        <span>Synthetic phantom run</span>
                       </div>
                     </div>
                   </div>
@@ -556,24 +539,21 @@
               </div>
             </section>
 
-            <!-- ACT IV: Dark Safety Band + Live 3D WebM Orbit Video -->
+            <!-- ACT IV: Unobstructed 3D Engine + U1–U5 Interlock Rail -->
             <section id="landing-safety" class="panorama-band">
               <div class="landing-container">
                 <div class="panorama-head reveal">
-                  <div>
-                    <p class="section-intro-dark">Spatial clearance &amp; human-factors gates</p>
-                    <h2 class="panorama-title">Clearance evaluated across ribs, pleura, and retrorenal colon.</h2>
-                  </div>
+                  <h2 class="panorama-title">Clearance across ribs, pleura, and retrorenal colon.</h2>
                   <p class="panorama-sub">
-                    Recorded directly from AcuCalyx’s live Three.js 3D viewer on a synthetic phantom—showing translucent renal parenchyma, vascular trees, costal landmarks, retrorenal colon, and percutaneous corridor geometry in motion.
+                    Recorded from AcuCalyx’s Three.js WebGL engine on a synthetic phantom.
                   </p>
                 </div>
 
                 <div class="panorama-visual-frame reveal">
                   <div class="video-hud-top">
                     <span class="video-live-pill">
-                      <span class="video-pulse-dot" aria-hidden="true"></span>
-                      <span>Live 3D engine recording · Synthetic phantom</span>
+                      <span class="video-static-dot" aria-hidden="true"></span>
+                      <span>Three.js 3D Orbit · Synthetic Phantom</span>
                     </span>
                     <button type="button" class="landing-video-toggle" id="landing-video-toggle" aria-pressed="false">
                       Pause 3D orbit
@@ -591,94 +571,86 @@
                     width="1280"
                     height="720"
                     poster="assets/landing/corridor_3d_poster.webp"
-                    aria-label="Looping 3D orbit recorded from AcuCalyx Three.js viewer showing translucent kidney, renal vessels, collecting system, ribs, retrorenal colon, and percutaneous access corridor"
+                    aria-label="Looping 3D orbit recorded from AcuCalyx Three.js viewer showing kidney, vessels, ribs, retrorenal colon, and percutaneous corridor"
                   >
                     <source src="assets/landing/corridor_3d_orbit.webm" type="video/webm" />
                   </video>
+                </div>
 
-                  <div class="panorama-overlay"></div>
-
-                  <div class="panorama-callouts">
-                    <div class="callout-card fx-card reveal reveal-delay-1">
-                      <h4>Costal &amp; pleural envelope</h4>
-                      <p>Classifies candidate tracts as subcostal, intercostal 11–12, or supracostal 10th/11th with explicit pleural risk flags.</p>
-                    </div>
-                    <div class="callout-card fx-card reveal reveal-delay-2">
-                      <h4>30 Fr sheath clearance</h4>
-                      <p>Evaluates signed-distance margins along the full tract cylinder under 200-run Monte Carlo perturbation.</p>
-                    </div>
-                    <div class="callout-card fx-card reveal reveal-delay-3">
-                      <h4>Retrorenal colon check</h4>
-                      <p>Rejects candidate trajectories when effective visceral clearance drops to or below zero millimeters.</p>
-                    </div>
+                <div class="panorama-specs reveal">
+                  <div class="spec-cell">
+                    <h3>Rib &amp; Pleural Class</h3>
+                    <p>Flags subcostal, intercostal 11–12, or supracostal pleural proximity.</p>
+                  </div>
+                  <div class="spec-cell">
+                    <h3>30 Fr Sheath Cylinder</h3>
+                    <p>200-run Monte Carlo safety margin across the full tract cylinder.</p>
+                  </div>
+                  <div class="spec-cell">
+                    <h3>Colon Zero-Margin Halt</h3>
+                    <p>Rejects any tract where retrorenal clearance drops to &le; 0 mm.</p>
                   </div>
                 </div>
 
                 <div class="interlocks-strip">
                   <div class="interlock-cell reveal">
                     <div class="interlock-code">U1</div>
-                    <h4>Laterality gate</h4>
-                    <p>Two-step verification against splenic and hepatic CT landmarks before planning unlocks.</p>
+                    <h3>Laterality Gate</h3>
+                    <p>Splenic &amp; hepatic check unlocks planning.</p>
                   </div>
                   <div class="interlock-cell reveal reveal-delay-1">
                     <div class="interlock-code">U2</div>
-                    <h4>Operative pose transform</h4>
-                    <p>Explicit supine CT to prone, flank, or Valdivia coordinate confirmation.</p>
+                    <h3>Operative Pose</h3>
+                    <p>Supine CT mapped to prone or flank.</p>
                   </div>
                   <div class="interlock-cell reveal reveal-delay-2">
                     <div class="interlock-code">U3</div>
-                    <h4>Hazard &amp; uncertainty</h4>
-                    <p>Anisotropic signed-distance organ clearances paired with Clopper-Pearson bounds.</p>
+                    <h3>Margin Bounds</h3>
+                    <p>Signed-distance + Clopper-Pearson bounds.</p>
                   </div>
                   <div class="interlock-cell reveal reveal-delay-3">
                     <div class="interlock-code">U4</div>
-                    <h4>C-arm readback script</h4>
-                    <p>Closed-loop verbal readback protocol checking orbital and cranio-caudal gantry angles.</p>
+                    <h3>C-Arm Script</h3>
+                    <p>Closed-loop LAO/CRA verbal readback.</p>
                   </div>
                   <div class="interlock-cell reveal reveal-delay-4">
                     <div class="interlock-code">U5</div>
-                    <h4>Depth boundary alarm</h4>
-                    <p>Medial calyceal wall proximity telemetry during simulated needle advancement.</p>
+                    <h3>Medial Alarm</h3>
+                    <p>Depth warning near collecting-system wall.</p>
                   </div>
                 </div>
               </div>
             </section>
 
-            <!-- ACT V: Validation Status & What AcuCalyx Does Not Do -->
-            <section id="landing-limits" class="limits-band tinted-band">
-              <div
-                class="ambient-wash"
-                aria-hidden="true"
-                style="width: 420px; height: 420px; bottom: -140px; left: -90px; background: rgba(13, 110, 110, 0.09);"
-              ></div>
+            <!-- ACT V: Validation Status & Explicit System Boundaries -->
+            <section id="landing-limits" class="limits-band">
               <div class="landing-container">
-                <p class="section-intro-label reveal">Transparency &amp; boundaries</p>
-                <h2 class="scrolly-title reveal reveal-delay-1">Validation status and explicit system limits.</h2>
+                <h2 class="scrolly-title reveal">Validated on phantoms. Honest on scope.</h2>
 
                 <div class="limits-grid">
-                  <div class="limits-panel panel-valid fx-card reveal">
+                  <div class="limits-panel panel-valid reveal">
                     <div class="limits-panel-head">
-                      <h3>Current validation status</h3>
-                      <span class="clinical-state state-caution-light">PHANTOM VALIDATED</span>
+                      <h3>Verification status</h3>
+                      <span class="clinical-state state-pass-light">PHANTOM VALIDATED</span>
                     </div>
                     <ul class="limits-list">
-                      <li>Verified across <strong>459 automated unit, property, golden, integration, and browser tests</strong> on synthetic anthropomorphic CT phantoms.</li>
-                      <li>Deterministic voxel-to-LPS coordinate transforms, signed-distance clearance math, and fail-closed <code>NO_PLAN_*</code> states tested in CI.</li>
-                      <li><strong>Pending:</strong> Multi-reader clinical validation on de-identified real human CT urography cohorts and physical 3D-printed phantom puncture trials.</li>
-                      <li><strong>In progress:</strong> Full DICOM PS 3.15 attribute confidentiality profile coverage during local archive upload.</li>
+                      <li><span class="list-icon list-icon-ok" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></span><span><strong>465 automated tests</strong> passing across math, API, security, and Chromium E2E.</span></li>
+                      <li><span class="list-icon list-icon-ok" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg></span><span><strong>Deterministic LPS &amp; SDF checks</strong> with fail-closed <code>NO_PLAN_*</code> enforcement.</span></li>
+                      <li><span class="list-icon list-icon-pending" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span><span><strong>Pending:</strong> multi-reader human CTU validation and physical phantom trials.</span></li>
+                      <li><span class="list-icon list-icon-pending" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span><span><strong>Active hardening:</strong> DICOM PS 3.15 confidentiality tag scrubbing.</span></li>
                     </ul>
                   </div>
 
-                  <div class="limits-panel panel-limits fx-card reveal reveal-delay-1">
+                  <div class="limits-panel panel-limits reveal reveal-delay-1">
                     <div class="limits-panel-head">
-                      <h3>What AcuCalyx does not do</h3>
+                      <h3>System boundaries</h3>
                       <span class="clinical-state state-reject-light">OUT OF SCOPE</span>
                     </div>
                     <ul class="limits-list not-list">
-                      <li><strong>Not cleared or approved by the FDA</strong>—investigational research prototype not intended for diagnostic or clinical decision-making on patients.</li>
-                      <li><strong>No real-time intraoperative navigation</strong>—does not track live surgical needles, compensate for real-time tissue deformation, or drive robotic hardware.</li>
-                      <li><strong>No mineral composition diagnosis</strong>—reports Hounsfield radiodensity distributions only and never claims chemical stone composition.</li>
-                      <li><strong>No autonomous path selection</strong>—presents multi-tract trade-offs or halts fail-closed; never overrides surgical or radiological judgment.</li>
+                      <li><span class="list-icon list-icon-no" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span><strong>Not FDA-cleared</strong> — investigational research tool, never for clinical patient care.</span></li>
+                      <li><span class="list-icon list-icon-no" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span><strong>No live needle tracking</strong> — preoperative simulation only; no robotic control.</span></li>
+                      <li><span class="list-icon list-icon-no" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span><strong>No composition diagnosis</strong> — reports CT Hounsfield metrics only.</span></li>
+                      <li><span class="list-icon list-icon-no" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span><strong>No autonomous selection</strong> — surgeon retains full trajectory judgment.</span></li>
                     </ul>
                   </div>
                 </div>
@@ -686,70 +658,53 @@
             </section>
 
             <!-- ACT VI: Demo Personas -->
-            <section id="landing-capabilities" class="vaults-band tinted-band">
-              <div
-                class="ambient-wash"
-                aria-hidden="true"
-                style="width: 480px; height: 480px; top: -140px; right: -100px; background: rgba(184, 130, 58, 0.09);"
-              ></div>
+            <section id="landing-capabilities" class="vaults-band">
               <div class="landing-container">
                 <div class="vaults-top reveal">
-                  <div>
-                    <p class="section-intro-label">Interactive sandbox</p>
-                    <h2 class="vaults-title">Explore the workstation with demo personas.</h2>
-                  </div>
-                  <span class="isolation-note">Per-physician case isolation (demo)</span>
+                  <h2 class="vaults-title">Launch an interactive sandbox.</h2>
+                  <span class="isolation-note">Per-physician isolated demo vaults</span>
                 </div>
 
                 <div class="landing-doctors-grid">
-                  <div class="vault-card fx-card reveal">
+                  <div class="vault-card reveal">
                     <div>
                       <div class="vault-card-top">
                         <div class="vault-monogram">EC</div>
-                        <span class="persona-badge">Demo persona · Chief surgeon</span>
+                        <span class="persona-badge">Chief Surgeon</span>
                       </div>
-                      <div class="vault-name">Dr. Elena Chen, MD</div>
-                      <div class="vault-title">Fictional endourology service lead</div>
-                      <p class="vault-scope">
-                        Demonstrates cross-service case review, Pareto candidate matrix inspection, and differential-privacy federated learning simulation controls.
-                      </p>
+                      <h3 class="vault-name">Dr. Elena Chen, MD</h3>
+                      <div class="vault-title">Service review &amp; DP-SGD federated controls</div>
                     </div>
                     <button type="button" class="landing-btn landing-btn-outline" data-demo-username="elena.chen">
-                      Open Dr. Chen demo <span class="arrow">&rarr;</span>
+                      Open Chen vault <span class="arrow">&rarr;</span>
                     </button>
                   </div>
 
-                  <div class="vault-card fx-card reveal reveal-delay-1">
+                  <div class="vault-card reveal reveal-delay-1">
                     <div>
                       <div class="vault-card-top">
                         <div class="vault-monogram">MR</div>
-                        <span class="persona-badge">Demo persona · Attending</span>
+                        <span class="persona-badge">Attending</span>
                       </div>
-                      <div class="vault-name">Dr. Marcus Ramirez, MD</div>
-                      <div class="vault-title">Fictional attending urologist</div>
-                      <p class="vault-scope">
-                        Demonstrates an isolated single-physician case list with 3D rehearsal, C-arm fluoroscopy angle presets, and preoperative PDF export.
-                      </p>
+                      <h3 class="vault-name">Dr. Marcus Ramirez, MD</h3>
+                      <div class="vault-title">3D tract rehearsal, C-arm &amp; PDF briefing</div>
                     </div>
                     <button type="button" class="landing-btn landing-btn-outline" data-demo-username="marcus.ramirez">
-                      Open Dr. Ramirez demo <span class="arrow">&rarr;</span>
+                      Open Ramirez vault <span class="arrow">&rarr;</span>
                     </button>
                   </div>
 
-                  <div class="vault-card fx-card reveal reveal-delay-2">
+                  <div class="vault-card reveal reveal-delay-2">
                     <div>
                       <div class="vault-card-top">
                         <div class="vault-monogram">SJ</div>
-                        <span class="persona-badge">Demo persona · Fellow</span>
+                        <span class="persona-badge">Fellow</span>
                       </div>
-                      <div class="vault-name">Dr. Sarah Jenkins, MD</div>
-                      <div class="vault-title">Fictional endourology fellow</div>
-                      <p class="vault-scope">
-                        Demonstrates scoped fellowship access for flexible nephroscope calyceal reachability simulation and synthetic phantom calibration cases.
-                      </p>
+                      <h3 class="vault-name">Dr. Sarah Jenkins, MD</h3>
+                      <div class="vault-title">Flexible nephroscope reachability &amp; phantoms</div>
                     </div>
                     <button type="button" class="landing-btn landing-btn-outline" data-demo-username="sarah.jenkins">
-                      Open Dr. Jenkins demo <span class="arrow">&rarr;</span>
+                      Open Jenkins vault <span class="arrow">&rarr;</span>
                     </button>
                   </div>
                 </div>
@@ -760,12 +715,12 @@
               <div class="landing-container">
                 <div class="footer-inner">
                   <p class="footer-notice">
-                    <strong>Investigational research prototype. Not cleared or approved by the FDA.</strong> AcuCalyx is developed for computational geometry research and educational simulation only, and must not be used to guide patient care.
+                    <strong>Investigational research prototype · Not cleared or approved by the FDA.</strong> Designed for computational geometry research and simulation; never use for patient care.
                   </p>
                   <div class="footer-links">
                     <a href="https://github.com/theo-73/AcuCalyx" target="_blank" rel="noopener noreferrer">GitHub</a>
-                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs" target="_blank" rel="noopener noreferrer">Documentation</a>
-                    <span>Self-hosted air-gapped assets</span>
+                    <a href="https://github.com/theo-73/AcuCalyx/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+                    <span>Air-gapped self-hosted build</span>
                   </div>
                 </div>
               </div>
@@ -775,43 +730,45 @@
 
         <!-- VIEW 1: Clinical Dashboard -->
         <section id="view-dashboard" class="page-view">
-          <div class="section-container" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.08), rgba(16, 185, 129, 0.04));">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <h2 id="dashboard-doc-welcome" style="font-size: 20px; font-weight: 700; margin-bottom: 4px; color: var(--text-primary);">
-                  Welcome back, Dr. Elena Chen, MD, FACS
-                </h2>
-                <p style="color: var(--text-secondary); font-size: 13px;">
-                  Comprehensive Endourology Suite — All patient scans restricted to authenticated physician per HIPAA § 164.514.
-                </p>
+          <div class="dashboard-cmd-bar">
+            <div class="view-header-copy">
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px;">
+                <span class="meta-tag" style="color: var(--accent-teal); border-color: rgba(4, 120, 87, 0.25); background: rgba(4, 120, 87, 0.08);">HIPAA § 164.514 Private Vault</span>
+                <span class="meta-tag">Endourology Control Center</span>
               </div>
-              <div style="display: flex; gap: 10px;">
-                <button class="btn btn-primary" onclick="window.portalNavigateTo('cockpit')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Open 3D Cockpit</span></button>
-                <button class="btn" onclick="window.portalNavigateTo('cases')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> <span>Patient Directory</span></button>
-              </div>
+              <h2 id="dashboard-doc-welcome" class="view-title">
+                Dr. Elena Chen, MD, FACS
+              </h2>
+              <p class="view-subtitle">
+                Preoperative CT trajectory planning, nephrolithometry, and patient vault isolation.
+              </p>
+            </div>
+            <div class="view-header-actions">
+              <button class="btn btn-primary" onclick="window.portalNavigateTo('cockpit')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Open 3D Cockpit</span></button>
+              <button class="btn" onclick="window.portalNavigateTo('cases')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> <span>Patient Directory</span></button>
             </div>
           </div>
 
           <!-- KPI Cards Grid -->
           <div class="metrics-grid">
             <div class="metric-card">
-              <div class="metric-title">Private Patient Vault</div>
-              <div class="metric-value" id="kpi-total-patients" style="color: var(--accent-cyan);">--</div>
+              <div class="metric-title"><span>Private Patient Vault</span></div>
+              <div class="metric-value tabular-nums" id="kpi-total-patients" style="color: var(--accent-cyan);">--</div>
               <div class="metric-sub">Assigned to your clinical care</div>
             </div>
             <div class="metric-card">
-              <div class="metric-title">Preoperative Plans Available</div>
-              <div class="metric-value" id="kpi-planned-cases" style="color: var(--accent-teal);">--</div>
+              <div class="metric-title"><span>Preoperative Plans Available</span></div>
+              <div class="metric-value tabular-nums" id="kpi-planned-cases" style="color: var(--accent-teal);">--</div>
               <div class="metric-sub">Pareto access corridors computed</div>
             </div>
             <div class="metric-card">
-              <div class="metric-title">Cases Awaiting Planning</div>
-              <div class="metric-value" id="kpi-ready-cases" style="color: var(--accent-amber);">--</div>
-              <div class="metric-sub">DICOM/CT validated & ready</div>
+              <div class="metric-title"><span>Cases Awaiting Planning</span></div>
+              <div class="metric-value tabular-nums" id="kpi-ready-cases" style="color: var(--accent-amber);">--</div>
+              <div class="metric-sub">DICOM/CT validated &amp; ready</div>
             </div>
             <div class="metric-card">
-              <div class="metric-title">Differential Privacy Budget</div>
-              <div class="metric-value" id="kpi-dp-epsilon" style="color: #a78bfa;">--</div>
+              <div class="metric-title"><span>Differential Privacy Budget</span></div>
+              <div class="metric-value tabular-nums" id="kpi-dp-epsilon" style="color: var(--accent-cyan);">--</div>
               <div class="metric-sub" id="kpi-dp-cap">Cap: -- (DP-SGD Safe Harbor)</div>
             </div>
           </div>
@@ -873,15 +830,18 @@
 
         <!-- VIEW 2: Patient Directory -->
         <section id="view-cases" class="page-view">
-          <div class="section-header" style="margin-bottom: 20px;">
-            <div>
-              <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">Doctor's Private Patient Directory</h2>
-              <p style="color: var(--text-secondary); font-size: 12.5px;">
-                Strict multi-tenant isolation: Only cases allocated to your credentialed physician account are displayed.
+          <div class="section-header view-page-header">
+            <div class="view-header-copy">
+              <h2 class="view-title">Private Patient Directory</h2>
+              <p class="view-subtitle">
+                Multi-tenant vault isolation: only patient cases assigned to your credentialed account are visible.
               </p>
             </div>
-            <div style="display: flex; gap: 10px;">
-              <input type="text" id="patient-search-input" placeholder="Search MRN or indication..." style="padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); font-size: 12px; min-width: 240px;">
+            <div class="view-header-actions">
+              <div class="search-input-wrap">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="text" id="patient-search-input" class="clinical-search-input" placeholder="Search MRN or indication...">
+              </div>
               <button class="btn btn-primary" onclick="window.createDemoCase()">+ Create Demo Patient</button>
               <button class="btn" onclick="document.getElementById('file-upload').click()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> <span>Upload CT</span></button>
             </div>
@@ -942,7 +902,7 @@
           </div>
           <div class="info-item">
             <div class="info-label">Surgical Pose</div>
-            <div id="info-surgical-pose" class="info-val" style="color: #a78bfa;">PRONE (U2 PENDING)</div>
+            <div id="info-surgical-pose" class="info-val" style="color: var(--accent-amber);">PRONE (U2 PENDING)</div>
           </div>
         </div>
       </div>
@@ -1150,7 +1110,7 @@
       <!-- 3D Viewport (Full Center Stage) -->
       <div id="three-container" class="three-viewport">
         <!-- Floating Camera & Anatomical Tools Toolbar -->
-        <div class="viewport-overlay-tools" style="position: absolute; top: 10px; left: 12px; z-index: 30; display: flex; align-items: center; gap: 6px; background: var(--hud-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--hud-border); border-radius: 8px; padding: 5px 8px; box-shadow: var(--hud-shadow); flex-wrap: nowrap;">
+        <div class="viewport-overlay-tools" style="position: absolute; top: 10px; left: 12px; z-index: 30; display: flex; align-items: center; gap: 4px; background: var(--hud-bg); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--hud-border); border-radius: 8px; padding: 4px 6px; box-shadow: var(--hud-shadow); flex-wrap: wrap; max-width: calc(100% - 24px);">
           
           <!-- Camera Views Dropdown -->
           <div class="viewport-dropdown" id="dropdown-camera-views">
@@ -1185,54 +1145,54 @@
           </div>
 
           <!-- Virtual Scalpel Toggle Button -->
-          <button class="tool-btn" id="btn-toggle-slicing" onclick="toggleSlicingToolbar()" style="color: #ec4899; border-color: rgba(236,72,153,0.4); font-weight: 700;">
+          <button class="tool-btn" id="btn-toggle-slicing" onclick="toggleSlicingToolbar()" style="color: var(--accent-amber); border-color: rgba(180, 83, 9, 0.35); font-weight: 600;">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
             <span>Virtual Scalpel</span>
           </button>
 
           <!-- X-Ray Silhouette Mode Toggle Button -->
-          <button class="tool-btn" id="btn-toggle-xray" onclick="toggleXRayMode()" style="color: #38bdf8; border-color: rgba(56,189,248,0.4);" title="Toggle X-Ray Silhouette Mode (reveals internal stone without slicing)">
+          <button class="tool-btn" id="btn-toggle-xray" onclick="toggleXRayMode()" style="color: var(--accent-cyan); border-color: rgba(3, 105, 161, 0.35);" title="Toggle X-Ray Silhouette Mode (reveals internal stone without slicing)">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg>
             <span>X-Ray Mode</span>
           </button>
 
           <!-- Micro-Nephron 3D -->
-          <button class="tool-btn" onclick="openNephronMagnifier()" style="color: #38bdf8; border-color: rgba(56,189,248,0.4);">
+          <button class="tool-btn" onclick="openNephronMagnifier()" style="color: var(--accent-cyan); border-color: rgba(3, 105, 161, 0.35);">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg>
             <span>Nephron 3D</span>
           </button>
 
           <!-- 2D CT Slice (MPR) -->
-          <button class="tool-btn" id="btn-toggle-mpr" onclick="toggleMPRView()" style="color: #a78bfa; border-color: rgba(167,139,250,0.4);">
+          <button class="tool-btn" id="btn-toggle-mpr" onclick="toggleMPRView()" style="color: var(--accent-teal); border-color: rgba(4, 120, 87, 0.35);">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
             <span>2D CT Slice</span>
           </button>
 
           <!-- Fullscreen 3D -->
-          <button class="tool-btn" id="btn-toggle-both-sidebars" title="Toggle Fullscreen 3D Stage (Hide/Show Both Sidebars)" style="color: var(--accent-cyan); border-color: rgba(2, 132, 199, 0.4);">
+          <button class="tool-btn" id="btn-toggle-both-sidebars" title="Toggle Fullscreen 3D Stage (Hide/Show Both Sidebars)" style="color: var(--accent-cyan); border-color: rgba(3, 105, 161, 0.35);">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
             <span>Fullscreen</span>
           </button>
         </div>
 
         <!-- Floating Interactive Virtual Scalpel & Bivalve Nephrotomy Panel (Positioned on top-right, draggable, minimizable) -->
-        <div id="slicing-control-bar" class="viewport-slicing-panel" style="display: none; position: absolute; top: 52px; right: 16px; z-index: 25; background: var(--hud-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(236, 72, 153, 0.45); border-radius: 10px; padding: 10px 14px; box-shadow: var(--hud-shadow); flex-direction: column; gap: 8px; font-size: 11px; color: var(--hud-text); width: 440px;">
+        <div id="slicing-control-bar" class="viewport-slicing-panel" style="display: none; position: absolute; top: 52px; right: 16px; z-index: 25; background: var(--hud-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border-accent); border-radius: 10px; padding: 10px 14px; box-shadow: var(--hud-shadow); flex-direction: column; gap: 8px; font-size: 11px; color: var(--hud-text); width: 440px;">
           
           <!-- Row 1: Draggable Header, Active Toggle, Mode Pills, Draw Cut Button, Minimize & Close Buttons -->
-          <div id="slicing-panel-header" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px; cursor: move; user-select: none;">
-            <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; color: #ec4899; font-size: 11.5px;">
+          <div id="slicing-panel-header" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 6px; cursor: move; user-select: none;">
+            <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--accent-cyan); font-size: 11.5px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
               <span>Virtual Scalpel</span>
             </div>
 
             <!-- Active Checkbox Toggle -->
             <label style="display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none;">
-              <input type="checkbox" id="slice-enable-toggle" checked style="accent-color: #ec4899; cursor: pointer; width: 13px; height: 13px;">
-              <span style="font-size: 10px; font-weight: 700; color: #f472b6;">Active</span>
+              <input type="checkbox" id="slice-enable-toggle" checked style="accent-color: var(--accent-cyan); cursor: pointer; width: 13px; height: 13px;">
+              <span style="font-size: 10.5px; font-weight: 600; color: var(--accent-cyan);">Active</span>
             </label>
 
             <!-- Mode Selector: Bivalve vs Cutaway -->
-            <div style="display: flex; background: rgba(0, 0, 0, 0.45); border-radius: 5px; padding: 2px; border: 1px solid rgba(255,255,255,0.12);">
+            <div style="display: flex; background: var(--bg-surface-elevated); border-radius: 5px; padding: 2px; border: 1px solid var(--border-color);">
               <button id="btn-mode-bivalve" class="slice-mode-btn active" onclick="setSlicingMode('bivalve')" title="Part organ halves open with gap">Bivalve</button>
               <button id="btn-mode-cutaway" class="slice-mode-btn" onclick="setSlicingMode('cutaway')" title="Single-side cross-section dissection">Cutaway</button>
             </div>
@@ -1240,7 +1200,7 @@
             <!-- Freehand Draw with Finger/Pencil Toggle Button -->
             <button id="btn-scalpel-draw-mode" class="slice-action-btn draw-btn" onclick="toggleScalpelDrawMode()" title="Draw incision directly across kidney with finger, pencil, or mouse">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
-              <span>✏️ Draw</span>
+              <span>Draw</span>
             </button>
 
             <!-- Action Buttons: Minimize & Close -->
@@ -1347,7 +1307,7 @@
 
         <!-- Floating HUD Guide Badge for Scalpel Drawing -->
         <div id="scalpel-hud-guide" style="display: none; position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 26; background: var(--hud-bg); border: 1.5px solid var(--accent-cyan); border-radius: 20px; padding: 6px 18px; font-size: 11px; font-weight: 700; color: var(--accent-cyan); box-shadow: var(--hud-shadow); pointer-events: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);">
-          ✏️ Draw cut line across kidney with finger, stylus, or mouse
+          Draw cut line across kidney with finger, stylus, or mouse
         </div>
 
         
@@ -1355,20 +1315,20 @@
         
 
         <!-- Bottom-Left Anatomical Orientation Indicator -->
-        <div style="position: absolute; bottom: 14px; left: 14px; z-index: 20; background: var(--hud-bg); color: var(--hud-text); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--hud-border); border-radius: 6px; padding: 6px 12px; pointer-events: none; font-size: 10px; box-shadow: var(--hud-shadow);">
+        <div style="position: absolute; bottom: 14px; left: 14px; z-index: 20; background: var(--hud-bg); color: var(--hud-text); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--hud-border); border-radius: 8px; padding: 7px 12px; pointer-events: none; font-size: 10.5px; box-shadow: var(--hud-shadow);">
           <div style="font-weight: 700; color: var(--accent-cyan); text-align: center; margin-bottom: 2px;">AXIS (LPS)</div>
-          <div style="text-align: center; color: #cbd5e1; font-weight: 600;">▲ Superior (Pole)</div>
+          <div style="text-align: center; color: var(--hud-text-muted); font-weight: 600;">▲ Superior (Pole)</div>
           <div style="display: flex; gap: 8px; justify-content: center; align-items: center; margin: 2px 0;">
-            <span style="color: #cbd5e1; font-weight: 600;">◀ Medial (Hilum)</span>
-            <span style="width: 6px; height: 6px; background: var(--accent-cyan); border-radius: 50%; box-shadow: 0 0 6px var(--accent-cyan);"></span>
-            <span style="color: #cbd5e1; font-weight: 600;">Lateral (Side) ▶</span>
+            <span style="color: var(--hud-text-muted); font-weight: 600;">◀ Medial</span>
+            <span style="width: 6px; height: 6px; background: var(--accent-cyan); border-radius: 50%;"></span>
+            <span style="color: var(--hud-text-muted); font-weight: 600;">Lateral ▶</span>
           </div>
-          <div style="text-align: center; color: #cbd5e1; font-weight: 600;">▼ Inferior (Pole)</div>
+          <div style="text-align: center; color: var(--hud-text-muted); font-weight: 600;">▼ Inferior (Pole)</div>
         </div>
 
         <!-- Synthetic Anatomical Reference Template Disclosure Badge -->
-        <div id="synthetic-mesh-warning" style="display: none; position: absolute; bottom: 14px; right: 14px; z-index: 20; background: rgba(245, 158, 11, 0.2); backdrop-filter: blur(8px); border: 1px solid var(--accent-amber); border-radius: 6px; padding: 6px 12px; pointer-events: none; font-size: 11px; color: var(--accent-amber); font-weight: 600; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> <span style="vertical-align: middle;">Reference Anatomical Template Active (Non-Patient-Specific)</span>
+        <div id="synthetic-mesh-warning" style="display: none; position: absolute; bottom: 14px; right: 14px; z-index: 20; max-width: 260px; background: var(--hud-bg); backdrop-filter: blur(8px); border: 1px solid var(--accent-amber); border-radius: 8px; padding: 6px 10px; pointer-events: none; font-size: 10.5px; color: var(--accent-amber); font-weight: 600; line-height: 1.35; box-shadow: var(--hud-shadow);">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align: -2px; margin-right: 4px;"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Reference Template Active (Non-Patient-Specific)</span>
         </div>
       </div>
 
@@ -1488,27 +1448,27 @@
 
       <!-- Clinician Actions -->
       <div class="panel-section clinician-actions-section" style="background-color: var(--bg-surface-elevated); padding: 8px;">
-        <!-- Phase 1: Pre-Access Verification -->
+        <!-- 1: Pre-Access Verification -->
         <div class="clinical-phase-card">
-          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>Phase 1: Pre-Access Verification</span></div>
+          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>1 · Pre-Access Verification</span></div>
           <div class="clinical-phase-body">
             <button id="btn-open-laterality" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: var(--accent-amber); color: var(--accent-amber);">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>Laterality Multi-Evidence Gate (U1)</span>
             </button>
-            <button id="btn-open-position-confirm" class="btn" style="width: 100%; justify-content: center; border-color: #8b5cf6; color: #8b5cf6; font-weight: 600;">
+            <button id="btn-open-position-confirm" class="btn" style="width: 100%; justify-content: center; border-color: var(--accent-blue); color: var(--accent-blue); font-weight: 600;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> <span>Patient Pose & Alignment Gate (U2)</span>
             </button>
           </div>
         </div>
 
-        <!-- Phase 2: Trajectory Selection & Review -->
+        <!-- 2: Trajectory Selection & Review -->
         <div class="clinical-phase-card">
-          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Phase 2: Trajectory Selection & Review</span></div>
+          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>2 · Trajectory Selection & Review</span></div>
           <div class="clinical-phase-body">
-            <button id="btn-open-comparison-matrix-sidebar" class="btn btn-primary btn-open-comparison-matrix" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: var(--accent-cyan); color: var(--accent-cyan); font-weight: 700;">
+            <button id="btn-open-comparison-matrix-sidebar" class="btn btn-primary btn-open-comparison-matrix" style="width: 100%; justify-content: center; margin-bottom: 8px; font-weight: 600;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Compare Candidate Tracts (Workbench)</span>
             </button>
-            <button id="btn-open-summary-card-sidebar" class="btn btn-open-summary-card" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: #10b981; color: #10b981; font-weight: 700;">
+            <button id="btn-open-summary-card-sidebar" class="btn btn-open-summary-card" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: var(--accent-teal); color: var(--accent-teal); font-weight: 600;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> <span>1-Page Surgical Summary Card</span>
             </button>
             <button id="btn-approve-trajectory" class="btn btn-success" style="width: 100%; justify-content: center; margin-bottom: 8px;">
@@ -1520,14 +1480,14 @@
           </div>
         </div>
 
-        <!-- Phase 3: Intraoperative Navigation & Simulation -->
+        <!-- 3: Intraoperative Navigation & Simulation -->
         <div class="clinical-phase-card">
-          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Phase 3: Intraoperative Navigation & Simulation</span></div>
+          <div class="clinical-phase-header"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>3 · Intraoperative Navigation</span></div>
           <div class="clinical-phase-body">
             <button id="btn-open-rehearsal" class="btn btn-primary" style="width: 100%; justify-content: center; margin-bottom: 8px;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Dual-Monitor Rehearsal Cockpit</span>
             </button>
-            <button id="btn-open-ultrasound" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: #00d2ff; color: #00d2ff;">
+            <button id="btn-open-ultrasound" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: var(--accent-cyan); color: var(--accent-cyan);">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/><path d="M7.76 16.24a6 6 0 0 1 0-8.48"/><circle cx="12" cy="12" r="2"/></svg> <span>Simulated Ultrasound Planning</span>
             </button>
             <button id="btn-open-fluoroscopy" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px;">
@@ -1536,8 +1496,8 @@
             <button id="btn-open-verbal-protocol" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> <span>C-Arm Verbal Readback Card (U4)</span>
             </button>
-            <button id="btn-open-endoscopy" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: #ec4899; color: #ec4899; font-weight: 700;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Flexible Endoscopy & Reachability (M15)</span>
+            <button id="btn-open-endoscopy" class="btn" style="width: 100%; justify-content: center; margin-bottom: 8px; border-color: var(--accent-cyan); color: var(--accent-cyan); font-weight: 600;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Flexible Endoscopy &amp; Reachability</span>
             </button>
             <button id="btn-open-phantom" class="btn" style="width: 100%; justify-content: center;">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> <span>Phantom Metrology & Molds</span>
@@ -1552,14 +1512,14 @@
 
         <!-- VIEW 4: Planning Workbench -->
         <section id="view-workbench" class="page-view">
-          <div class="section-header" style="margin-bottom: 20px;">
-            <div>
-              <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">Multi-Tract Planning Workbench & Decision Matrix</h2>
-              <p id="workbench-case-info" style="color: var(--text-secondary); font-size: 12.5px;">
+          <div class="section-header view-page-header">
+            <div class="view-header-copy">
+              <h2 class="view-title">Multi-Tract Planning Workbench &amp; Decision Matrix</h2>
+              <p id="workbench-case-info" class="view-subtitle">
                 Descriptive Pareto optimization across continuous physical clearance, stone burden, and deflection trade-offs.
               </p>
             </div>
-            <div style="display: flex; gap: 10px;">
+            <div class="view-header-actions">
               <button id="btn-open-comparison-matrix" class="btn btn-primary">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Candidate Comparison Matrix</span>
               </button>
@@ -1583,32 +1543,32 @@
             <div class="fl-gauge-container">
               <div class="fl-gauge-circle">
                 <div class="fl-gauge-inner">
-                  <span id="fl-gauge-epsilon-val" style="font-size: 15px; font-weight: 700; color: var(--accent-teal);">ε = 0.42</span>
-                  <span style="font-size: 9px; color: var(--text-muted);">PRIVACY LOSS</span>
+                  <span id="fl-gauge-epsilon-val" class="tabular-nums" style="font-size: 15px; font-weight: 700; color: var(--accent-teal);">ε = 0.42</span>
+                  <span style="font-size: 10.5px; color: var(--text-muted); font-weight: 600;">PRIVACY</span>
                 </div>
               </div>
-              <span id="fl-current-round" style="font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-top: 8px;">Round #3</span>
+              <span id="fl-current-round" style="font-size: 11.5px; font-weight: 600; color: var(--text-secondary); margin-top: 8px;">Round #3</span>
             </div>
 
-            <div style="flex: 1;">
-              <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">
+            <div style="flex: 1 1 320px;">
+              <h2 class="view-title" style="margin-bottom: 6px;">
                 Privacy-Preserving Federated Learning Cockpit (DP-SGD)
               </h2>
-              <p style="color: var(--text-secondary); font-size: 12.5px; line-height: 1.5; margin-bottom: 12px;">
+              <p style="color: var(--text-secondary); font-size: 13px; line-height: 1.5; margin-bottom: 14px;">
                 Train trajectory scoring models on proprietary institutional cases with <strong>Zero Raw PHI / DICOM Transmission</strong>.
-                Local gradients are clipped to $C=1.0$ and masked with calibrated Gaussian noise ($\sigma=1.45, \delta=10^{-5}$) before aggregation.
+                Local gradients are clipped to <code>C = 1.0</code> and masked with calibrated Gaussian noise (<code>σ = 1.45, δ = 10⁻⁵</code>) before aggregation.
               </p>
-              <div style="display: flex; gap: 12px; align-items: center;">
+              <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
                 <button id="btn-train-fl-local" class="btn btn-primary">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>Train Local Model & Contribute Differential Privacy Update</span>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>Train Local Model &amp; Contribute Differential Privacy Update</span>
                 </button>
-                <span class="dp-tag">HIPAA Safe Harbor § 164.514 Certified</span>
+                <span class="meta-tag" style="color: var(--accent-teal); border-color: rgba(4, 120, 87, 0.25); background: rgba(4, 120, 87, 0.08);">HIPAA Safe Harbor § 164.514 Certified</span>
               </div>
             </div>
           </div>
 
           <!-- Weights and Audit Trail Grid -->
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; margin-bottom: 18px;">
             <div class="section-container" style="margin-bottom: 0;">
               <div class="section-title" style="margin-bottom: 16px;">Global Consensus Trajectory Weights</div>
               <div id="fl-weights-container">
@@ -1618,15 +1578,15 @@
 
             <div class="section-container" style="margin-bottom: 0;">
               <div class="section-title" style="margin-bottom: 16px;">Differential Privacy Guarantees</div>
-              <div style="display: flex; flex-direction: column; gap: 12px; font-size: 12px; color: var(--text-secondary);">
-                <div style="padding: 10px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
-                  <strong style="color: var(--accent-cyan);">Zero Data Leakage:</strong> No CT scans, segmented meshes, calyx coordinates, or MRNs leave the local machine.
+              <div style="display: flex; flex-direction: column; gap: 12px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.5;">
+                <div style="padding: 12px 14px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
+                  <strong style="color: var(--accent-cyan);">Zero Data Leakage:</strong> No CT scans, segmented meshes, calyx coordinates, or MRNs leave the local workstation.
                 </div>
-                <div style="padding: 10px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
-                  <strong style="color: var(--accent-teal);">Sensitivity Bounded:</strong> L2 gradient norms are strictly clipped to $C = 1.0$ to ensure no single patient can skew the model.
+                <div style="padding: 12px 14px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
+                  <strong style="color: var(--accent-teal);">Sensitivity Bounded:</strong> L2 gradient norms are strictly clipped to <code>C = 1.0</code> so no single case can skew global weights.
                 </div>
-                <div style="padding: 10px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
-                  <strong style="color: #a78bfa;">Cryptographic Provenance:</strong> Every gradient contribution yields an immutable SHA-256 proof hash recorded in the audit trail.
+                <div style="padding: 12px 14px; background: var(--bg-surface-elevated); border-radius: 8px; border: 1px solid var(--border-color);">
+                  <strong style="color: var(--accent-blue);">Cryptographic Provenance:</strong> Every gradient contribution yields an immutable SHA-256 proof hash in the audit log.
                 </div>
               </div>
             </div>
@@ -1635,59 +1595,70 @@
           <!-- Cryptographic Audit Trail -->
           <div class="section-container">
             <div class="section-title" style="margin-bottom: 14px;">Differential Privacy Cryptographic Audit Trail</div>
-            <table class="comparison-matrix-table" style="width: 100%;">
-              <thead>
-                <tr>
-                  <th>Audit ID</th>
-                  <th>Physician Contributor</th>
-                  <th>Privacy Mechanism</th>
-                  <th>Epsilon Consumed</th>
-                  <th>Cryptographic Proof Hash</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="fl-audit-tbody">
-                <tr>
-                  <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Loading audit trail...</td>
-                </tr>
-              </tbody>
-            </table>
+            <div style="overflow-x: auto;">
+              <table class="comparison-matrix-table">
+                <thead>
+                  <tr>
+                    <th>Audit ID</th>
+                    <th>Physician Contributor</th>
+                    <th>Privacy Mechanism</th>
+                    <th>Epsilon Consumed</th>
+                    <th>Cryptographic Proof Hash</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="fl-audit-tbody">
+                  <tr>
+                    <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 20px;">Loading audit trail...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
         <!-- VIEW 6: Usability & Human Factors -->
         <section id="view-usability" class="page-view">
-          <div class="section-header" style="margin-bottom: 20px;">
-            <div>
-              <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">IEC 62366-1 Usability & Cognitive Workload Study</h2>
-              <p style="color: var(--text-secondary); font-size: 12.5px;">
+          <div class="section-header view-page-header">
+            <div class="view-header-copy">
+              <h2 class="view-title">IEC 62366-1 Usability &amp; Cognitive Workload Study</h2>
+              <p class="view-subtitle">
                 Human factors engineering metrics evaluating mental demand, temporal pressure, and usability ergonomics.
               </p>
             </div>
-            <button class="btn btn-primary" onclick="openUsabilityStudyModal()">Launch Usability Protocol Modal</button>
+            <div class="view-header-actions">
+              <button class="btn btn-primary" onclick="openUsabilityStudyModal()">Launch Usability Protocol Modal</button>
+            </div>
           </div>
           <div id="usability-content-container"></div>
         </section>
 
         <!-- VIEW 7: Clinical Validation Gate -->
         <section id="view-validation" class="page-view">
-          <div class="section-header" style="margin-bottom: 20px;">
-            <div>
-              <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">M15-V CT Urography & VMTK Validation Gate</h2>
-              <p style="color: var(--text-secondary); font-size: 12.5px;">
+          <div class="section-header view-page-header">
+            <div class="view-header-copy">
+              <h2 class="view-title">CT Urography &amp; VMTK Validation Gate</h2>
+              <p class="view-subtitle">
                 Multi-reader consensus gate verifying 3D anatomical accuracy against ground truth segmented nephrostomy models.
               </p>
             </div>
-            <button class="btn btn-primary" onclick="openValidationGateModal()">Inspect Validation Gate Details</button>
+            <div class="view-header-actions">
+              <button class="btn btn-primary" onclick="openValidationGateModal()">Inspect Validation Gate Details</button>
+            </div>
           </div>
           <div id="validation-content-container"></div>
         </section>
 
         <!-- VIEW 8: Doctor Settings -->
         <section id="view-settings" class="page-view">
-          <div class="section-header" style="margin-bottom: 20px;">
-            <h2 style="font-size: 18px; font-weight: 700; color: var(--text-primary);">Physician Profile & Privacy Controls</h2>
-            <button type="button" class="btn btn-outline" id="btn-settings-signout">Sign Out of Vault</button>
+          <div class="section-header view-page-header">
+            <div class="view-header-copy">
+              <h2 class="view-title">Physician Profile &amp; Privacy Controls</h2>
+              <p class="view-subtitle">Credentialed identity, hardware calibration presets, and visual theme controls.</p>
+            </div>
+            <div class="view-header-actions">
+              <button type="button" class="btn btn-outline" id="btn-settings-signout">Sign Out of Vault</button>
+            </div>
           </div>
 
           <div class="section-container">
@@ -1698,7 +1669,7 @@
               <div><strong>Department:</strong> <span id="settings-doc-dept">Department of Urology — Comprehensive Stone Center</span></div>
               <div><strong>Credentials:</strong> <span id="settings-doc-npi">NPI: 1982736450</span></div>
               <div><strong>System Role:</strong> <span id="settings-doc-role" class="state-badge state-ready">CHIEF_SURGEON</span></div>
-              <div><strong>Privacy Partition:</strong> <span style="color: var(--accent-teal);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>RESTRICTED_ATTENDING_ONLY</span></span></div>
+              <div><strong>Privacy Partition:</strong> <span class="state-badge state-planned" style="margin-left: 6px;">Attending-Only Private Vault</span></div>
             </div>
           </div>
 
@@ -1726,9 +1697,8 @@
               <div class="case-form-row">
                 <label for="settings-theme-select">Workstation Visual Theme</label>
                 <select id="settings-theme-select">
-                  <option value="hybrid">Clinical Hybrid (Light Shell + Dark Viewports)</option>
-                  <option value="light">Clinical Light (Full Bright Workspace)</option>
-                  <option value="dark">Surgical Dark OR (Low-Light Reading Room)</option>
+                  <option value="hybrid">Clinical Hybrid (Light Workspace + Adaptive Viewports)</option>
+                  <option value="dark">Surgical Dark OR (True Obsidian Reading Room)</option>
                 </select>
               </div>
             </div>
@@ -1853,7 +1823,7 @@
         </div>
 
         <div id="matrix-loading" style="text-align: center; padding: 40px; color: var(--text-secondary);">
-          ⏳ Loading candidate comparison matrix...
+          Loading candidate comparison matrix...
         </div>
 
         <div id="matrix-content" style="display: none;">
@@ -1899,7 +1869,7 @@
             </div>
             <div style="text-align: right; font-size: 11px; color: #334155;">
               <div><strong>Case:</strong> <span id="card-case-id">--</span></div>
-              <div><strong>Side:</strong> <span id="card-side" style="text-transform: uppercase; font-weight: 700; color: #0284c7;">--</span> | <strong>Modality:</strong> <span id="card-modality">NCCT</span></div>
+              <div><strong>Side:</strong> <span id="card-side" style="text-transform: uppercase; font-weight: 700; color: #0369a1;">--</span> | <strong>Modality:</strong> <span id="card-modality">NCCT</span></div>
               <div><strong>Generated:</strong> <span id="card-date">--</span></div>
             </div>
           </div>
@@ -1907,7 +1877,7 @@
           <!-- Section 1: Selected Primary Tract Summary -->
           <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <span style="font-size: 12px; font-weight: 800; color: #0284c7; text-transform: uppercase;">Selected Access Tract (<span id="card-cand-id">--</span>)</span>
+              <span style="font-size: 12px; font-weight: 800; color: #0369a1; text-transform: uppercase;">Selected Access Tract (<span id="card-cand-id">--</span>)</span>
               <span id="card-rib-badge" style="background: #e2e8f0; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px; color: #0f172a;">SUBCOSTAL</span>
             </div>
             <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; font-size: 11px;">
@@ -1967,7 +1937,7 @@
               </div>
               <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 10px; color: #475569;">
                 <strong>Virtual Fluoroscopy Angles (C-Arm):</strong><br>
-                Bull's-Eye: <span id="card-carm-be" style="font-weight: 700; color: #0284c7;">--</span> | Depth: <span id="card-carm-dv" style="font-weight: 700; color: #b45309;">--</span>
+                Bull's-Eye: <span id="card-carm-be" style="font-weight: 700; color: #0369a1;">--</span> | Depth: <span id="card-carm-dv" style="font-weight: 700; color: #b45309;">--</span>
               </div>
             </div>
           </div>
@@ -2004,7 +1974,7 @@
   <div id="modal-rehearsal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-rehearsal-title">
     <div class="modal-content" style="width: 880px; max-width: 95vw;">
       <div class="modal-header">
-        <span id="modal-rehearsal-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Dual-Monitor C-Arm & Multimodal Puncture Rehearsal Cockpit (Milestone M14)</span></span>
+        <span id="modal-rehearsal-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg> <span>Dual-Monitor C-Arm &amp; Multimodal Puncture Rehearsal Cockpit</span></span>
         <button class="btn" aria-label="Close rehearsal modal" onclick="document.getElementById('modal-rehearsal').style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
       </div>
       <div class="modal-body">
@@ -2229,12 +2199,12 @@
   <div id="modal-phantom" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-phantom-title">
     <div class="modal-content" style="width: 780px; max-width: 95vw;">
       <div class="modal-header">
-        <span id="modal-phantom-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> <span>Anthropomorphic Phantom Metrology & 3D Mold CAD (Phase 5 / M3)</span></span>
+        <span id="modal-phantom-title"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> <span>Anthropomorphic Phantom Metrology &amp; 3D Mold CAD</span></span>
         <button class="btn" aria-label="Close phantom modal" onclick="document.getElementById('modal-phantom').style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
       </div>
       <div class="modal-body">
         <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
-          Multi-material tissue stack certified per Frozen Plan v5.1. Measured HU numbers must fall within analytical acceptance bands.
+          Multi-material tissue stack certified per analytical tissue specification. Measured HU numbers must fall within calibration acceptance bands.
         </div>
 
         <!-- Metrology Uncertainty Card -->
@@ -2674,11 +2644,11 @@
     <div class="modal-content" style="width: 1180px; max-width: 96vw; max-height: 94vh; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span id="modal-usability-study-title" style="font-size: 15px; font-weight: 700; color: #7e22ce;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31M14 2v7.31M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0"/></svg> <span>Formative Usability Pilot Walkthrough (IEC 62366-1:2015)</span></span>
-          <span class="version-pill" style="background: rgba(147, 51, 234, 0.12); color: #7e22ce; font-weight: 600;">MILESTONE M14.5</span>
+          <span id="modal-usability-study-title" style="font-size: 15px; font-weight: 700; color: var(--accent-cyan);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 2v7.31M14 2v7.31M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0"/></svg> <span>Formative Usability Pilot Walkthrough (IEC 62366-1:2015)</span></span>
+          <span class="version-pill">HUMAN FACTORS</span>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button class="btn btn-sm" onclick="openDiscoveryGuideModal()" style="border-color: #4f46e5; color: #4338ca;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> <span>Discovery Guide</span></button>
+          <button class="btn btn-sm" onclick="openDiscoveryGuideModal()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> <span>Discovery Guide</span></button>
           <button class="btn btn-sm" onclick="openUsabilityReportModal()" style="border-color: var(--accent-teal); color: var(--accent-teal);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg> <span>Cohort Report</span></button>
           <button class="btn btn-sm" aria-label="Close usability study modal" onclick="closeUsabilityStudyModal()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
@@ -2690,7 +2660,7 @@
             <label style="font-size: 10.5px; color: var(--text-secondary); display: block; margin-bottom: 4px; font-weight: 600;">Study Session:</label>
             <div style="display: flex; gap: 6px;">
               <select id="study-session-select" class="case-select" style="flex: 1; font-size: 11.5px;" onchange="onSessionSelectChange(this.value)">
-                <option value="SESS_PILOT_M14_5">SESS_PILOT_M14_5 (Active)</option>
+                <option value="SESS_PILOT_M14_5">Active Clinical Pilot Session</option>
               </select>
               <button class="btn btn-sm" onclick="createNewStudySession()" title="Start New Usability Session"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg> <span>New</span></button>
             </div>
@@ -2878,7 +2848,7 @@
       <div class="modal-footer" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 10px;">
         <span style="font-size: 11px; color: var(--text-secondary);">Trials in active session: <strong id="study-trials-count" style="color: var(--accent-cyan);">0</strong></span>
         <div style="display: flex; gap: 8px;">
-          <button class="btn btn-primary" onclick="submitStudyTrial()" style="background: #a855f7; border-color: #9333ea;">
+          <button class="btn btn-primary" onclick="submitStudyTrial()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> <span>Record Usability Trial</span>
           </button>
           <button class="btn" onclick="closeUsabilityStudyModal()">Close</button>
@@ -2912,8 +2882,8 @@
     <div class="modal-content" style="width: 900px; max-width: 95vw; max-height: 92vh; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span id="modal-discovery-guide-title" style="font-size: 15px; font-weight: 700; color: #4338ca;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> <span>Milestone M14.5: Surgeon Discovery Interview Protocol</span></span>
-          <span class="version-pill" style="background: rgba(79, 70, 229, 0.12); color: #4338ca; font-weight: 600;">IEC 62366-1 FORMATIVE</span>
+          <span id="modal-discovery-guide-title" style="font-size: 15px; font-weight: 700; color: var(--accent-cyan);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> <span>Surgeon Discovery Interview Protocol</span></span>
+          <span class="version-pill">IEC 62366-1 FORMATIVE</span>
         </div>
         <button class="btn btn-sm" aria-label="Close discovery guide modal" onclick="document.getElementById('modal-discovery-guide').style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
       </div>
@@ -2934,8 +2904,8 @@
     <div class="modal-content" style="width: 1200px; max-width: 96vw; max-height: 94vh; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span id="modal-validation-gate-title" style="font-size: 15px; font-weight: 700; color: var(--accent-teal);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Milestone M15-V: CTU Multi-Reader & VMTK Centerline Gate</span></span>
-          <span class="version-pill" style="background: rgba(4, 120, 87, 0.14); color: var(--accent-teal); font-weight: 600;">EVIDENCE BENCHMARK (M15.1)</span>
+          <span id="modal-validation-gate-title" style="font-size: 15px; font-weight: 700; color: var(--accent-teal);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>CT Urography Multi-Reader &amp; VMTK Centerline Gate</span></span>
+          <span class="version-pill" style="background: rgba(4, 120, 87, 0.12); color: var(--accent-teal); border-color: rgba(4, 120, 87, 0.25); font-weight: 600;">COHORT BENCHMARK</span>
         </div>
         <div style="display: flex; gap: 8px;">
           <button class="btn btn-sm btn-primary" onclick="runValidationBenchmark()" style="background: #10b981; border-color: #059669;">
@@ -2951,10 +2921,10 @@
           <div>
             <div style="display: flex; align-items: center; gap: 10px;">
               <span id="gate-decision-badge" class="state-badge" style="background: #10b981; color: #000; font-weight: 800; font-size: 12px; padding: 4px 10px;">GO_FEASIBILITY_PASSED</span>
-              <span style="font-size: 12px; font-weight: 700; color: var(--text-primary);">Milestone M15-V Acceptance Decision</span>
+              <span style="font-size: 12px; font-weight: 700; color: var(--text-primary);">CTU Validation Acceptance Decision</span>
             </div>
             <div id="gate-summary-text" style="font-size: 11px; color: var(--text-secondary); margin-top: 6px;">
-              Phase 0 Feasibility Pilot evaluated 3 excretory CTU cases. Mean calyx sensitivity: 95.8%, Mean centerline MAE: 0.12 mm.
+              Feasibility Pilot evaluated 3 excretory CTU cases. Mean calyx sensitivity: 95.8%, Mean centerline MAE: 0.12 mm.
             </div>
           </div>
           <div style="text-align: right; font-size: 11px; color: var(--text-secondary);">
@@ -2977,8 +2947,8 @@
           </div>
           <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; text-align: center;">
             <div style="font-size: 10.5px; color: var(--text-secondary); text-transform: uppercase;">Hausdorff H95 (≤2.0 mm)</div>
-            <div id="gate-centerline-h95" style="font-size: 24px; font-weight: 800; color: #8b5cf6; margin: 4px 0;">-- mm</div>
-            <div style="font-size: 10px; color: #8b5cf6;">95th Percentile Curve Bound</div>
+            <div id="gate-centerline-h95" style="font-size: 24px; font-weight: 700; color: var(--accent-blue); margin: 4px 0; font-variant-numeric: tabular-nums;">-- mm</div>
+            <div style="font-size: 11px; color: var(--text-secondary);">95th Percentile Curve Bound</div>
           </div>
           <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; text-align: center;">
             <div style="font-size: 10.5px; color: var(--text-secondary); text-transform: uppercase;">Opacification Fail-Closed</div>
@@ -3059,7 +3029,7 @@
         </div>
       </div>
       <div class="modal-footer" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 10px;">
-        <span style="font-size: 11px; color: var(--text-secondary);">Validation Standard: <strong>M15-V Acceptance Gate (Milestone M15.1)</strong></span>
+        <span style="font-size: 11px; color: var(--text-secondary);">Validation Standard: <strong>CT Urography &amp; VMTK Acceptance Gate</strong></span>
         <button class="btn" onclick="closeValidationGateModal()">Close</button>
       </div>
     </div>
@@ -3070,14 +3040,14 @@
     <div class="modal-content" style="width: 640px; max-width: 95vw;">
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <span id="modal-position-confirm-title" style="font-size: 15px; font-weight: 700; color: #7e22ce;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> <span>Interlock U2: Patient Operative Pose & Alignment Gate</span></span>
-          <span class="version-pill" style="background: rgba(126, 34, 206, 0.12); color: #7e22ce;">IEC 62366-1 / TASK C2</span>
+          <span id="modal-position-confirm-title" style="font-size: 15px; font-weight: 700; color: var(--accent-blue);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg> <span>Interlock U2: Patient Operative Pose & Alignment Gate</span></span>
+          <span class="version-pill" style="background: rgba(37, 99, 235, 0.12); color: var(--accent-blue); border-color: rgba(37, 99, 235, 0.25);">IEC 62366-1 / TASK C2</span>
         </div>
         <button class="btn" aria-label="Close operative pose modal" onclick="document.getElementById('modal-position-confirm').style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
       </div>
       <div class="modal-body">
-        <div style="background: rgba(139, 92, 246, 0.1); border: 1px solid #8b5cf6; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px;">
-          <div style="font-weight: 700; color: #7e22ce; font-size: 12px; margin-bottom: 4px;">CRITICAL SPATIAL SAFETY INTERLOCK (ISO 14971 Risk Control U2)</div>
+        <div style="background: rgba(37, 99, 235, 0.08); border: 1px solid rgba(37, 99, 235, 0.35); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px;">
+          <div style="font-weight: 700; color: var(--accent-blue); font-size: 12px; margin-bottom: 4px;">CRITICAL SPATIAL SAFETY INTERLOCK (ISO 14971 Risk Control U2)</div>
           <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.4;">
             Prevents coordinate frame inversion and C-arm gantry angle transposition errors (LAO/RAO or Cranial/Caudal swaps). Verifies the rigid SE(3) transformation between the diagnostic CT acquisition frame and the operative table orientation.
           </div>
@@ -3130,7 +3100,7 @@
 
         <!-- SE(3) Transform Mathematical Invariant Card -->
         <div id="pose-transform-card" style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px;">
-          <div style="font-size: 11px; font-weight: 700; color: #a78bfa; margin-bottom: 4px;">SE(3) RIGID TRANSFORMATION MATRIX T(CT → OR)</div>
+          <div style="font-size: 11px; font-weight: 700; color: var(--accent-cyan); margin-bottom: 4px;">SE(3) RIGID TRANSFORMATION MATRIX T(CT → OR)</div>
           <div id="pose-transform-desc" style="font-size: 11px; color: var(--text-secondary); line-height: 1.4; font-family: monospace;">
             CT Supine (HFS) → Prone Operative Setup: Inverts Left-Right (X) and Anterior-Posterior (Y) axes: diag(-1, -1, 1, 1). AcuCalyx automatically applies this rigid transformation to all C-arm gantry projections and needle entry vectors.
           </div>
@@ -3156,7 +3126,7 @@
         <span style="font-size: 11px; color: var(--text-secondary);">ISO 14971 Risk Mitigation U2</span>
         <div style="display: flex; gap: 8px;">
           <button class="btn" onclick="document.getElementById('modal-position-confirm').style.display='none'">Cancel</button>
-          <button id="btn-submit-position-confirm" class="btn btn-primary" style="background: #8b5cf6; border-color: #8b5cf6;" onclick="submitPositionConfirmation()">
+          <button id="btn-submit-position-confirm" class="btn btn-primary" onclick="submitPositionConfirmation()">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <span>Authorize & Lock Operative Pose (U2)</span>
           </button>
         </div>
@@ -3169,8 +3139,8 @@
     <div class="modal-content" style="width: 1100px; max-width: 95vw; max-height: 92vh; display: flex; flex-direction: column;">
       <div class="modal-header" style="flex-shrink: 0; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
         <div style="display: flex; align-items: center; gap: 10px;">
-          <span id="modal-endoscopy-title" style="font-size: 15px; font-weight: 700; color: #be185d;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Flexible Endoscopic Reachability & Stone Clearance (Milestone M15)</span></span>
-          <span class="version-pill" style="background: rgba(190, 24, 93, 0.12); color: #be185d; font-weight: 600;">ACTIVE PCNL SHEATH</span>
+          <span id="modal-endoscopy-title" style="font-size: 15px; font-weight: 700; color: var(--accent-cyan);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/></svg> <span>Flexible Endoscopic Reachability &amp; Stone Clearance</span></span>
+          <span class="version-pill">ACTIVE PCNL SHEATH</span>
         </div>
         <button class="btn" aria-label="Close endoscopy modal" onclick="document.getElementById('modal-endoscopy').style.display='none'"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
       </div>
@@ -3201,7 +3171,7 @@
             <div id="endo-tract-display" style="font-size: 12px; font-weight: 700; color: var(--accent-cyan); padding: 4px 0;">CAND_01 (Posterior Lower Pole)</div>
           </div>
           <div>
-            <button class="btn btn-primary" style="background: #ec4899; border-color: #ec4899; margin-top: 14px;" onclick="loadEndoscopyData()">
+            <button class="btn btn-primary" style="margin-top: 14px;" onclick="loadEndoscopyData()">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>Recalculate</span>
             </button>
           </div>
@@ -3256,7 +3226,7 @@
             </table>
           </div>
 
-          <div id="endo-reach-advisory" style="background: rgba(16, 185, 129, 0.08); border: 1px solid #10b981; border-radius: 6px; padding: 10px 14px; font-size: 11.5px; color: #6ee7b7; line-height: 1.4;">
+          <div id="endo-reach-advisory" style="background: rgba(4, 120, 87, 0.08); border: 1px solid rgba(4, 120, 87, 0.35); border-radius: 6px; padding: 10px 14px; font-size: 12px; color: var(--accent-teal); line-height: 1.45;">
             Strategic Advisory: Active tract allows direct rigid access to target Lower Pole and flexible endoscopic clearance of Middle and Upper poles.
           </div>
         </div>
@@ -3265,7 +3235,7 @@
         <div id="endo-tab-stone" class="endo-tab-content" style="display: none;">
           <div style="background: var(--bg-surface-elevated); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; margin-bottom: 14px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <span style="font-size: 12px; font-weight: 700; color: #ec4899;">Continuous Geometric Stone Access Coverage (f_geom)</span>
+              <span style="font-size: 12px; font-weight: 700; color: var(--accent-cyan);">Continuous Geometric Stone Access Coverage (f_geom)</span>
               <span id="endo-stone-cov-pct" style="font-size: 16px; font-weight: 800; color: var(--accent-teal);">100.0%</span>
             </div>
             <div style="background: var(--border-color); height: 12px; border-radius: 6px; overflow: hidden; margin-bottom: 8px;">
@@ -3334,7 +3304,7 @@
               </div>
               <div style="background: var(--bg-surface); padding: 8px; border-radius: 4px; border: 1px solid var(--border-color);">
                 <div style="font-size: 10px; color: var(--text-secondary);">Lumen Feret Min</div>
-                <div id="endo-kf-feret" style="font-size: 14px; font-weight: 700; color: #7e22ce;">-- mm</div>
+                <div id="endo-kf-feret" style="font-size: 14px; font-weight: 700; color: var(--accent-cyan);">-- mm</div>
               </div>
             </div>
 
@@ -3347,7 +3317,7 @@
       </div>
 
       <div class="modal-footer" style="flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 10px;">
-        <span style="font-size: 11px; color: var(--text-secondary);">Specification: <strong>Milestone M15 Flexible Reachability Engine</strong></span>
+        <span style="font-size: 11px; color: var(--text-secondary);">Specification: <strong>Flexible Reachability Engine</strong></span>
         <button class="btn" onclick="document.getElementById('modal-endoscopy').style.display='none'">Close</button>
       </div>
     </div>

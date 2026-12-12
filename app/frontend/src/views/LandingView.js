@@ -10,25 +10,22 @@ import { showToast } from '../components/Toast.js';
 
 const STAGE_META = [
   {
-    route: 'localhost:8000/#/cockpit — Synthetic phantom example',
+    route: 'AcuCalyx Cockpit · Synthetic phantom',
     badgeText: 'PLAN_GENERATED',
     badgeClass: 'clinical-state state-pass-dark',
-    desc: 'Live 3D Rehearsal Cockpit · X-ray silhouette & Pareto sidebar',
-    ambient: 'rgba(13, 110, 110, 0.13)',
+    desc: 'X-ray kidney silhouette · Pareto ranking & axial CT slice',
   },
   {
-    route: 'localhost:8000/#/cockpit — Precondition & safety gate halt',
+    route: 'AcuCalyx Cockpit · Precondition gate halt',
     badgeText: 'HALTED · 0 TRACTS',
     badgeClass: 'clinical-state state-reject-dark',
     desc: 'Fail-closed rejection when Interlock U1 or clearance bounds fail',
-    ambient: 'rgba(179, 57, 47, 0.10)',
   },
   {
-    route: 'localhost:8000/api/cases/.../report — Auditable PDF preview',
-    badgeText: 'SYNTHETIC EXAMPLE',
+    route: 'Preoperative Briefing · ReportLab PDF export',
+    badgeText: 'PDF BRIEFING',
     badgeClass: 'clinical-state state-caution-dark',
-    desc: 'Two-page ReportLab PDF with CT keyframes & C-arm readback script',
-    ambient: 'rgba(134, 86, 26, 0.10)',
+    desc: 'Two-page PDF with CT keyframes, C-arm angles & SHA-256 hash',
   },
 ];
 
@@ -114,18 +111,7 @@ export class LandingView {
     );
     onScrollFrame();
 
-    // 4. Cursor-tracked subtle radial spotlight sheen on interactive cards
-    if (!prefersReduced) {
-      scrollRoot.querySelectorAll('.fx-card').forEach((card) => {
-        card.addEventListener('pointermove', (e) => {
-          const rect = card.getBoundingClientRect();
-          card.style.setProperty('--mx', `${(e.clientX - rect.left).toFixed(1)}px`);
-          card.style.setProperty('--my', `${(e.clientY - rect.top).toFixed(1)}px`);
-        });
-      });
-    }
-
-    // 5. Staggered reveal animations & cited clinical statistic count-ups
+    // 4. Subtle entrance reveals & cited statistic count-ups
     const revealEls = scrollRoot.querySelectorAll('.reveal');
     if (typeof IntersectionObserver !== 'undefined' && revealEls.length > 0) {
       const revealObserver = new IntersectionObserver(
@@ -162,16 +148,23 @@ export class LandingView {
       revealEls.forEach((el) => el.classList.add('in-view'));
     }
 
-    // 6. Sticky 3-stage real product screenshot crossfade + dynamic ambient tint
-    const scrollyBand = document.getElementById('landing-workflow');
+    // 6. Sticky & clickable 3-stage workstation screenshot switcher
     const chapters = scrollRoot.querySelectorAll('.chapter');
+    const stageBtns = scrollRoot.querySelectorAll('[data-stage-btn]');
     const slides = scrollRoot.querySelectorAll('.stage-slide');
     const winRoute = document.getElementById('landing-stage-route');
     const winState = document.getElementById('landing-stage-state');
     const capDesc = document.getElementById('landing-stage-desc');
 
     const setActiveStep = (idx) => {
-      chapters.forEach((ch, i) => ch.classList.toggle('active', i === idx));
+      chapters.forEach((ch, i) => {
+        const active = i === idx;
+        ch.classList.toggle('active', active);
+        ch.setAttribute('aria-selected', String(active));
+      });
+      stageBtns.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.getAttribute('data-stage-btn')) === idx);
+      });
       slides.forEach((sl, i) => sl.classList.toggle('active', i === idx));
       const meta = STAGE_META[idx];
       if (meta) {
@@ -181,9 +174,28 @@ export class LandingView {
           winState.className = meta.badgeClass;
         }
         if (capDesc) capDesc.textContent = meta.desc;
-        if (scrollyBand) scrollyBand.style.setProperty('--stage-ambient', meta.ambient);
       }
     };
+
+    chapters.forEach((ch) => {
+      const idx = Number(ch.getAttribute('data-step'));
+      ch.addEventListener('click', () => {
+        if (!Number.isNaN(idx)) setActiveStep(idx);
+      });
+      ch.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !Number.isNaN(idx)) {
+          e.preventDefault();
+          setActiveStep(idx);
+        }
+      });
+    });
+
+    stageBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-stage-btn'));
+        if (!Number.isNaN(idx)) setActiveStep(idx);
+      });
+    });
 
     if (typeof IntersectionObserver !== 'undefined' && chapters.length > 0) {
       const chapterObserver = new IntersectionObserver(

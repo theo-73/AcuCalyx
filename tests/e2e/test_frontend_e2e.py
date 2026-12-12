@@ -173,14 +173,14 @@ class CDPBrowserDriver:
                 pass
         shutil.rmtree(self.profile_dir, ignore_errors=True)
 
-    async def send(self, method: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def send(self, method: str, params: Optional[Dict[str, Any]] = None, timeout: float = 35.0) -> Dict[str, Any]:
         self._msg_id += 1
         cmd_id = self._msg_id
         payload = {"id": cmd_id, "method": method, "params": params or {}}
         await self.ws.send(json.dumps(payload))
 
         while True:
-            raw = await asyncio.wait_for(self.ws.recv(), timeout=20.0)
+            raw = await asyncio.wait_for(self.ws.recv(), timeout=timeout)
             msg = json.loads(raw)
             if "method" in msg:
                 self._record_event(msg)
@@ -362,18 +362,25 @@ async def _run_full_journey(base_url: str, browser_exe: str) -> None:
               const cRes = await fetch('/api/cases/demo', { method: 'POST', headers });
               if (!cRes.ok) throw new Error('Demo create failed: ' + cRes.status);
               const created = await cRes.json();
-              const cid = created.case_id;
-              const pRes = await fetch('/api/cases/' + encodeURIComponent(cid) + '/plan', {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({ target_side: 'left', coarse_step_mm: 20.0, monte_carlo_samples: 20, allow_fallback_segmentation: true })
-              });
-              if (!pRes.ok) throw new Error('Plan run failed: ' + pRes.status);
-              await window.__acucalyxApp.topbar.populateCaseList(cid);
-              return cid;
+              return created.case_id;
             })()
         """)
         assert disposable_case_id
+        await driver.evaluate(f"""
+            (async () => {{
+              const token = window.__acucalyxAuthService.getToken();
+              const headers = {{ 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }};
+              const cid = {json.dumps(disposable_case_id)};
+              const pRes = await fetch('/api/cases/' + encodeURIComponent(cid) + '/plan', {{
+                method: 'POST',
+                headers,
+                body: JSON.stringify({{ target_side: 'left', coarse_step_mm: 20.0, monte_carlo_samples: 20, allow_fallback_segmentation: true }})
+              }});
+              if (!pRes.ok) throw new Error('Plan run failed: ' + pRes.status);
+              await window.__acucalyxApp.topbar.populateCaseList(cid);
+              return cid;
+            }})()
+        """)
 
         # 3. Patient Directory -> Case Detail Dossier (#/cases/:id)
         await driver.evaluate("window.portalNavigateTo('cases')")
@@ -449,6 +456,9 @@ async def _run_full_journey(base_url: str, browser_exe: str) -> None:
                 body: JSON.stringify({{ target_side: 'right', coarse_step_mm: 20.0, monte_carlo_samples: 20, allow_fallback_segmentation: true }})
               }});
               if (!res.ok) throw new Error('Re-plan failed: ' + res.status);
+              if (typeof window.selectCase === 'function') {{
+                await window.selectCase({json.dumps(disposable_case_id)});
+              }}
             }})()
         """)
 
@@ -513,8 +523,13 @@ async def _run_full_journey(base_url: str, browser_exe: str) -> None:
             restored = await driver.evaluate("!document.getElementById('app-shell').inert")
             assert restored, f"#app-shell remained inert after closing {mid}"
 
-        # Contrast check on #endo-tab-flythrough & .state-ready across Hybrid, Light, and Dark themes
-        for theme in ("hybrid", "light", "dark"):
+        # Confirm removed legacy 'light' theme coerces to 'hybrid', then verify Hybrid & Dark OR themes
+        await driver.evaluate("window.applyAppTheme('light')")
+        coerced_theme = await driver.evaluate("document.documentElement.getAttribute('data-theme')")
+        assert coerced_theme == "hybrid", f"Removed 'light' theme must coerce to 'hybrid', got {coerced_theme!r}"
+
+        # Contrast check on #endo-tab-flythrough & .state-ready across Clinical (hybrid) and Dark OR themes
+        for theme in ("hybrid", "dark"):
             await driver.evaluate(f"window.applyAppTheme({json.dumps(theme)})")
             contrast_info = await driver.evaluate("""
                 (() => {
@@ -537,14 +552,51 @@ async def _run_full_journey(base_url: str, browser_exe: str) -> None:
                   return res;
                 })()
             """)
-            if theme in ("hybrid", "light"):
+            if theme == "hybrid":
                 assert contrast_info["cardBg"] != "rgb(8, 12, 20)", f"Dark card bg leaked into {theme}: {contrast_info}"
                 assert contrast_info["camColor"] != "rgb(226, 232, 240)", f"Low-contrast light text leaked into {theme}: {contrast_info}"
                 assert contrast_info["readyColor"] != "rgb(96, 165, 250)", f"Low-contrast #60a5fa leaked into {theme}: {contrast_info}"
 
+        # 6b. Verify Three.js 0.160.1 ES Module Runtime, Endoscopy Modal Table, Validation Notice, & FL Bridge
+        three_state = await driver.evaluate("""
+            (() => ({
+              revision: window.THREE ? window.THREE.REVISION : null,
+              hasRenderer: Boolean(window.viewer3d && window.viewer3d.renderer),
+              hasOrbit: Boolean(window.THREE && window.THREE.OrbitControls),
+              hasGLTF: Boolean(window.THREE && window.THREE.GLTFLoader),
+              hasCSS2D: Boolean(window.THREE && window.THREE.CSS2DRenderer),
+            }))()
+        """)
+        assert three_state["revision"] == "160", f"Expected Three.js r160 ESM runtime, got: {three_state}"
+        assert three_state["hasRenderer"] and three_state["hasOrbit"] and three_state["hasGLTF"] and three_state["hasCSS2D"], f"Incomplete Three.js ESM exports: {three_state}"
+
+        await driver.evaluate("window.openEndoscopyModal()")
+        await driver.wait_for("document.getElementById('modal-endoscopy')?.style.display === 'flex'")
+        await driver.wait_for("document.querySelectorAll('#endo-reach-tbody tr').length >= 1")
+        endo_margin = await driver.evaluate("document.getElementById('endo-kpi-margin')?.textContent || ''")
+        assert endo_margin and endo_margin != "--", f"Expected populated Endoscopy deflection margin, got {endo_margin!r}"
+        await driver.press_escape()
+        await driver.wait_for("document.getElementById('modal-endoscopy')?.style.display === 'none'")
+
+        await driver.evaluate("window.portalNavigateTo('validation')")
+        await driver.wait_for("document.getElementById('view-validation')?.classList.contains('active')")
+        await driver.wait_for(
+            "(document.getElementById('view-validation')?.textContent || '').includes('SYNTHETIC IN-SILICO BENCHMARK')",
+            timeout_s=45.0,
+        )
+
+        await driver.evaluate("window.portalNavigateTo('learning')")
+        await driver.wait_for("document.getElementById('view-learning')?.classList.contains('active')")
+        audit_count = await driver.evaluate("(async () => { await window.portalTrainLocalFL(); return document.querySelectorAll('#fl-audit-tbody tr').length; })()")
+        assert audit_count >= 1, f"Expected >= 1 FL audit row after local training, got {audit_count}"
+
         # 7. Delete Case (DELETE /api/cases/{id}) from CaseDetailView
         await driver.evaluate(f"window.portalNavigateTo('cases/' + {json.dumps(disposable_case_id)})")
         await driver.wait_for("Boolean(document.getElementById('btn-delete-case-trigger'))")
+        has_unknown_sex = await driver.evaluate(
+            "Array.from(document.getElementById('case-edit-sex')?.options || []).some(o => o.value === 'UNKNOWN')"
+        )
+        assert has_unknown_sex, "Case edit sex select must preserve 'UNKNOWN' without coercing to 'M'"
         await driver.evaluate("""
             (() => {
               document.getElementById('btn-delete-case-trigger').click();

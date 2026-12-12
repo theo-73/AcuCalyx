@@ -116,12 +116,22 @@ export class CockpitView {
       const marginKpi = document.getElementById('endo-kpi-margin');
       if (marginKpi && reach) {
         let margin = reach.min_deflection_margin_deg;
-        if (margin == null && reach.calyces) {
-          const vals = Object.values(reach.calyces).map(c => c.deflection_clearance_deg).filter(v => v != null);
+        if (margin == null && (reach.calyces || reach.calyces_reachability)) {
+          const list = Array.isArray(reach.calyces)
+            ? reach.calyces
+            : (Array.isArray(reach.calyces_reachability)
+              ? reach.calyces_reachability
+              : Object.values(reach.calyces || {}));
+          const vals = list.map(c => c.deflection_clearance_deg ?? (
+            c.active_deflection_limit_deg != null && c.required_deflection_deg != null
+              ? Number(c.active_deflection_limit_deg) - Number(c.required_deflection_deg)
+              : null
+          )).filter(v => v != null && Number.isFinite(Number(v)));
           if (vals.length > 0) margin = Math.min(...vals);
         }
         if (margin != null && margin < 900) {
-          marginKpi.textContent = `+${Number(margin).toFixed(1)}°`;
+          const num = Number(margin);
+          marginKpi.textContent = `${num > 0 ? '+' : ''}${num.toFixed(1)}°`;
         }
       }
       const secKpi = document.getElementById('endo-kpi-secondary');

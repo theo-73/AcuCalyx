@@ -34,60 +34,68 @@ export class UsabilityView {
           </div>
           <div class="metric-card">
             <div class="metric-title">NASA-TLX Mean Workload</div>
-            <div class="metric-value tabular-nums" style="color: var(--accent-cyan);">${tlxVal != null ? `${Number(tlxVal).toFixed(1)} <span style="font-size: 13px; font-weight: 400; color: #94a3b8;">/ 100</span>` : '--'}</div>
-            <div class="metric-sub">Target < 40.0 (Low Cognitive Strain)</div>
+            <div class="metric-value tabular-nums" style="color: var(--accent-cyan);">${tlxVal != null ? `${Number(tlxVal).toFixed(1)}<span class="metric-unit">/ 100</span>` : '--'}</div>
+            <div class="metric-sub">Target &lt; 40.0 (Low Cognitive Strain)</div>
+            <div class="metric-meter" aria-hidden="true">
+              <div class="metric-meter-fill" style="width: ${tlxVal != null ? Math.min(100, Number(tlxVal)).toFixed(0) : 0}%; background: var(--accent-cyan);"></div>
+            </div>
           </div>
           <div class="metric-card">
             <div class="metric-title">Formative HF Testing</div>
-            <div class="metric-value tabular-nums" style="color: var(--accent-green);">${sessCompleted != null ? `${sessCompleted} <span style="font-size: 13px; font-weight: 400; color: #94a3b8;">Sessions</span>` : '--'}</div>
+            <div class="metric-value tabular-nums" style="color: var(--accent-teal);">${sessCompleted != null ? `${sessCompleted}<span class="metric-unit">Sessions</span>` : '--'}</div>
             <div class="metric-sub">${data.zero_unmitigated_critical_errors === false ? 'Critical use errors present' : 'Recorded study telemetry'}</div>
           </div>
         </div>
 
-        <div class="view-panel" style="margin-top: 18px; padding: 18px; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 8px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <div>
-              <h3 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">IEC 62366-1 Study Protocol & Comparative Telemetry</h3>
-              <p style="margin: 3px 0 0; font-size: 11px; color: var(--text-secondary);">Validated human factors test batteries measuring clinical workload, verbal time-outs, and C-Arm fluoroscopy alignment times.</p>
+        <div class="section-container">
+          <div class="section-header">
+            <div class="view-header-copy">
+              <h3 class="section-title">IEC 62366-1 Study Protocol &amp; Comparative Telemetry</h3>
+              <p class="view-subtitle" style="font-size: 12px;">Validated human factors test batteries measuring clinical workload, verbal time-outs, and C-Arm fluoroscopy alignment times.</p>
             </div>
-            <button class="btn btn-sm btn-primary" onclick="window.openUsabilityStudyModal && window.openUsabilityStudyModal();" style="display: flex; align-items: center; gap: 6px;">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              <span>Launch Live HF Study Session</span>
-            </button>
+            <div class="view-header-actions">
+              <button class="btn btn-sm btn-primary" onclick="window.openUsabilityStudyModal && window.openUsabilityStudyModal();">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>Launch Live HF Study Session</span>
+              </button>
+            </div>
           </div>
 
           <div style="overflow-x: auto;">
-            <table class="tabular-nums" style="width: 100%; border-collapse: collapse; font-size: 11.5px; text-align: left;">
+            <table class="comparison-matrix-table tabular-nums">
               <thead>
-                <tr style="border-bottom: 1px solid var(--border-color); color: var(--text-secondary);">
-                  <th style="padding: 8px;">Session ID</th>
-                  <th style="padding: 8px;">Physician</th>
-                  <th style="padding: 8px;">Mode</th>
-                  <th style="padding: 8px;">Scenario</th>
-                  <th style="padding: 8px;">Duration</th>
-                  <th style="padding: 8px;">NASA-TLX</th>
-                  <th style="padding: 8px;">SUS Score</th>
-                  <th style="padding: 8px;">Use Errors</th>
-                  <th style="padding: 8px;">Status</th>
+                <tr>
+                  <th>Session ID</th>
+                  <th>Physician</th>
+                  <th>Mode</th>
+                  <th>Scenario</th>
+                  <th>Duration</th>
+                  <th>NASA-TLX</th>
+                  <th>SUS Score</th>
+                  <th>Use Errors</th>
+                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                ${sessions.length > 0 ? sessions.map(s => `
-                  <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
-                    <td style="padding: 8px; font-family: monospace; color: #00d2ff;">${escapeHtml(s.session_id || s.id || '--')}</td>
-                    <td style="padding: 8px;">${escapeHtml(s.clinician_id || s.investigator_id || '--')}</td>
-                    <td style="padding: 8px;"><span class="version-pill" style="font-size: 9px;">${escapeHtml(s.workflow_mode || '--')}</span></td>
-                    <td style="padding: 8px;">${escapeHtml(s.scenario_id || '--')}</td>
-                    <td style="padding: 8px;">${s.total_elapsed_seconds != null ? `${Math.round(s.total_elapsed_seconds)}s` : '--'}</td>
-                    <td style="padding: 8px; font-weight: 700; color: #38bdf8;">${s.nasa_tlx_score != null ? Number(s.nasa_tlx_score).toFixed(1) : '--'}</td>
-                    <td style="padding: 8px; font-weight: 700; color: #00e5a3;">${s.system_usability_scale != null ? Number(s.system_usability_scale).toFixed(1) : '--'}</td>
-                    <td style="padding: 8px; color: ${s.critical_use_errors ? '#ef4444' : '#00e5a3'};">${escapeHtml(s.critical_use_errors ?? 0)}</td>
-                    <td style="padding: 8px;"><span class="state-badge state-ready" style="font-size: 9px;">${escapeHtml(s.status || (s.trial_count > 0 ? 'RECORDED' : 'INITIALIZED'))}</span></td>
-                  </tr>
-                `).join('') : `
+                ${sessions.length > 0 ? sessions.map(s => {
+                  const sid = s.session_id || s.id || '--';
+                  const displaySid = sid === 'SESS_PILOT_M14_5' ? 'CLINICAL_PILOT_01' : sid;
+                  return `
                   <tr>
-                    <td colspan="9" style="padding: 24px; text-align: center; color: var(--text-secondary);">
-                      No formative usability sessions recorded yet. Click "Launch Live HF Study Session" to record a trial.
+                    <td><span style="font-family: var(--font-mono); font-weight: 700; color: var(--accent-cyan);">${escapeHtml(displaySid)}</span></td>
+                    <td>${escapeHtml(s.clinician_id || s.investigator_id || '--')}</td>
+                    <td><span class="meta-tag">${escapeHtml(s.workflow_mode || '--')}</span></td>
+                    <td>${escapeHtml(s.scenario_id || '--')}</td>
+                    <td>${s.total_elapsed_seconds != null ? `${Math.round(s.total_elapsed_seconds)}s` : '--'}</td>
+                    <td style="font-weight: 600; color: var(--accent-cyan);">${s.nasa_tlx_score != null ? Number(s.nasa_tlx_score).toFixed(1) : '--'}</td>
+                    <td style="font-weight: 600; color: var(--accent-teal);">${s.system_usability_scale != null ? Number(s.system_usability_scale).toFixed(1) : '--'}</td>
+                    <td style="font-weight: 600; color: ${s.critical_use_errors ? 'var(--accent-red)' : 'var(--accent-teal)'};">${escapeHtml(s.critical_use_errors ?? 0)}</td>
+                    <td><span class="state-badge state-ready">${escapeHtml(s.status || (s.trial_count > 0 ? 'RECORDED' : 'INITIALIZED'))}</span></td>
+                  </tr>`;
+                }).join('') : `
+                  <tr>
+                    <td colspan="9" style="padding: 28px; text-align: center; color: var(--text-secondary);">
+                      No formative usability sessions recorded yet. Click <strong>"Launch Live HF Study Session"</strong> to record a trial.
                     </td>
                   </tr>
                 `}
@@ -97,7 +105,7 @@ export class UsabilityView {
         </div>
       `;
     } catch (err) {
-      target.innerHTML = `<div style="color: var(--status-error); padding: 20px;">Failed to load usability telemetry: ${escapeHtml(err.message)}</div>`;
+      target.innerHTML = `<div style="color: var(--accent-red); padding: 20px;">Failed to load usability telemetry: ${escapeHtml(err.message)}</div>`;
     }
   }
 }
