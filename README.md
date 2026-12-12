@@ -4,7 +4,7 @@
 ### PCNL Access Planning Workbench: Computational Geometry, Anatomical Hazard Analysis & Multi-Tract Comparison for Percutaneous Nephrolithotomy (PCNL)
 
 [![Python 3.13](https://img.shields.io/badge/Python-3.13%2B-blue.svg?logo=python&logoColor=white)](https://python.org)
-[![Tests Passing](https://img.shields.io/badge/Tests-312%2F312%20Passing-brightgreen.svg?logo=pytest&logoColor=white)](./tests)
+[![Tests Passing](https://img.shields.io/badge/Tests-465%2F465%20Passing-brightgreen.svg?logo=pytest&logoColor=white)](./tests)
 [![Target Regulatory Architecture](https://img.shields.io/badge/Target%20Pathway-FDA%20Class%20II%20(LLZ)%20CDS-informational.svg)](./docs/regulatory)
 [![Target Software Standard](https://img.shields.io/badge/Target%20Standard-IEC%2062304%20Class%20B%20DHF-blueviolet.svg)](./docs/regulatory/04_IEC_62304_SOFTWARE_LIFECYCLE_AND_SOUP.md)
 [![HIPAA De-ID](https://img.shields.io/badge/HIPAA%20%2F%20PS%203.15-Cryptographic%20PHI%20Guard-success.svg)](./src/acucalyx/cybersecurity/phi_guard.py)
@@ -128,7 +128,7 @@ All uploaded DICOM series are scrubbed at the point of ingestion:
 * **Calibrated Instrument Registry:** Real-world physical profiles for standard rigid nephroscopes (Karl Storz 26 Fr, Olympus 24 Fr) and flexible ureterorenoscopes/nephroscopes (Boston Scientific LithoVue, Olympus URF-V, Karl Storz Flex-Xc) modeling secondary active deflection and empirical tool-loaded deflection degradation ($\Delta \theta \approx -18^\circ$ with laser fiber/basket).
 * **Multi-Calyx Stone Access Coverage:** Geometric line-of-sight and reachability solver predicting single-tract stone clearance percentage, secondary calyx accessibility, and torquing stress thresholds on renal parenchyma.
 * **Descriptive Access Caliber Profiles:** Evaluates standard PCNL (24–30 Fr) vs. Mini-PCNL (12–16 Fr) vs. Micro-PCNL (4.8–8 Fr) sheath profiles against estimated intra-renal pressure (IRP) and operative irrigation flow dynamics.
-* **Open Medical Image Integrations:** Native TotalSegmentator v2 multi-organ segmentation adapter, nnU-Net v2 container pipeline, and 3D Slicer / MONAI Label client bridge.
+* **Open Medical Image Integrations (Optional Runtime Backends):** Adapter interfaces for TotalSegmentator v2, nnU-Net v2, and 3D Slicer / MONAI Label client bridges (requires external model/package installation; non-installed ML backends fail closed).
 
 ---
 
@@ -201,8 +201,8 @@ AcuCalyx maintains a comprehensive, automated test suite spanning unit tests, cl
 python -m pytest tests/unit tests/golden tests/integration tests/property
 ```
 
-### Test Suite Structure (312 Tests, 100% Passing):
-* **Unit Tests (279 tests):**
+### Test Suite Structure (465 Tests, 100% Passing):
+* **Unit Tests (439 tests, alongside 20 Golden, 4 Property, 1 Integration, & 1 Browser E2E):**
   * Geometry, Coordinates & SimpleITK (`test_coordinates.py`, `test_volumetry.py`)
   * DICOM & NIfTI Ingestion (`test_dicom_ingestion.py`, `test_nifti_ingestion.py`, `test_quality_gate.py`)
   * Trajectory Corridors & Optimization (`test_planning_corridors.py`, `test_pareto.py`, `test_m12_pareto_planning.py`)
@@ -219,14 +219,14 @@ python -m pytest tests/unit tests/golden tests/integration tests/property
   * Rigid SE(3) transformation Euclidean distance invariance.
   * Distance field monotonicity under dilation.
   * Pareto non-dominance transitivity invariants.
-* **Integration Tests (1 test):**
-  * Complete execution from synthetic phantom generation through quality gate, stone volumetry, Pareto optimization, Monte Carlo, DRRs, GLB export, and auditable PDF report.
+* **Integration & E2E Tests (1 Integration + 1 Browser CDP E2E):**
+  * Complete execution from synthetic phantom generation through quality gate, stone volumetry, Pareto optimization, Monte Carlo, DRRs, GLB export, and auditable PDF report, plus automated headless Chromium CDP workstation verification.
 
 ---
 
 ## 📂 Complete Regulatory & Clinical Documentation Suite
 
-AcuCalyx includes an exhaustive, audit-ready Design History File (DHF) and regulatory dossier developed in compliance with FDA 510(k), IEC 62304, and ISO 14971:
+AcuCalyx includes pre-submission Design History File (DHF) templates and regulatory dossier documentation structured for FDA 510(k), IEC 62304, and ISO 14971 review (engineering prototypes requiring formal clinical validation and QA/RA sign-off prior to clinical deployment):
 
 ### 1. Foundational Architecture & Research Index
 * [**`01_PROJECT_BLUEPRINT_AND_ARCHITECTURE.md`**](./01_PROJECT_BLUEPRINT_AND_ARCHITECTURE.md): Master 24-feature architecture across 7 tiers, clinical narratives, and system design.
@@ -329,12 +329,13 @@ AcuCalyx/
 │   ├── mdf_indexer.py                 # Medical Device File (MDF) automated indexer
 │   └── pms_analyzer.py                # Postmarket complaint trend & signal detector
 │
-├── tests/                             # Verification & Test Suite (303 Tests)
-│   ├── golden/                        # 19 clinical challenge cases & expert validation
-│   ├── integration/                   # Full end-to-end pipeline execution test
+├── tests/                             # Verification & Test Suite (465 Tests)
+│   ├── e2e/                           # Automated headless Chromium CDP E2E journey (1 test)
+│   ├── golden/                        # 20 golden validation & expert cohort checks
+│   ├── integration/                   # Full end-to-end pipeline execution test (1 test)
 │   ├── phantom/                       # Synthetic CT phantom generator fixture
-│   ├── property/                      # Mathematical invariants (SE(3), SDF, Pareto)
-│   └── unit/                          # 279 unit tests across all submodules
+│   ├── property/                      # Mathematical invariants (SE(3), SDF, Pareto; 4 tests)
+│   └── unit/                          # 439 unit tests across all submodules
 │
 └── data/                              # Anatomical reference meshes & sample models
     └── anatomical_preview/            # High-resolution 3D GLB renal structures

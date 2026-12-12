@@ -246,20 +246,24 @@ def generate_preoperative_planning_pdf(
     story.append(Paragraph("Patient-Specific Computational Planning for Percutaneous Renal Access — Decision Support Only", subtitle_style))
     story.append(Spacer(1, 4))
 
-    # Provenance & Safety Interlocks Header Table
-    laterality_label = verified_laterality or "LEFT (VERIFIED)"
-    position_label = confirmed_operative_position or "PRONE_STANDARD"
+    # Provenance & Safety Interlocks Header Table (never fabricate confirmation defaults)
+    is_u1_verified = bool(verified_laterality and "UNVERIFIED" not in str(verified_laterality).upper())
+    is_u2_confirmed = bool(confirmed_operative_position and "UNCONFIRMED" not in str(confirmed_operative_position).upper())
+    laterality_label = str(verified_laterality) if is_u1_verified else "UNVERIFIED — SURGEON SIGN-OFF REQUIRED"
+    position_label = str(confirmed_operative_position) if is_u2_confirmed else "UNCONFIRMED — POSE SIGN-OFF REQUIRED"
+    u1_color = "#10B981" if is_u1_verified else "#DC2626"
+    u2_color = "#10B981" if is_u2_confirmed else "#DC2626"
 
     prov_data = [
         [
             Paragraph(f"<b>Case UUID:</b> {provenance.case_id}", body_style),
             Paragraph(f"<b>Software Version:</b> {provenance.software_version}", body_style),
-            Paragraph(f"<b>Verified Laterality (Gate U1):</b> <font color='#10B981'><b>{laterality_label}</b></font>", body_style)
+            Paragraph(f"<b>Laterality (Gate U1):</b> <font color='{u1_color}'><b>{laterality_label}</b></font>", body_style)
         ],
         [
             Paragraph(f"<b>Analysis UTC:</b> {provenance.analysis_timestamp[:19]}", body_style),
             Paragraph(f"<b>Input SHA-256:</b> {provenance.input_data_sha256[:14]}...", body_style),
-            Paragraph(f"<b>Operative Position (U2):</b> <font color='#10B981'><b>{position_label}</b></font>", body_style)
+            Paragraph(f"<b>Operative Position (U2):</b> <font color='{u2_color}'><b>{position_label}</b></font>", body_style)
         ]
     ]
     prov_table = Table(prov_data, colWidths=[180, 180, 180])
@@ -443,6 +447,16 @@ def generate_preoperative_planning_pdf(
         ('RIGHTPADDING', (0,0), (-1,-1), 4),
     ]))
     story.append(carm_table)
+    if c_arm_card is not None:
+        if isinstance(c_arm_card, dict):
+            card_model = c_arm_card.get("carm_model_name") or c_arm_card.get("carm_model") or "Selected C-Arm"
+            card_script = c_arm_card.get("verbal_readback_script") or c_arm_card.get("script") or ""
+        else:
+            card_model = getattr(c_arm_card, "carm_model_name", "Selected C-Arm")
+            card_script = getattr(c_arm_card, "verbal_readback_script", "")
+        if card_script:
+            story.append(Spacer(1, 2))
+            story.append(Paragraph(f"<b>C-Arm Hardware Card ({card_model}):</b> {card_script}", body_style))
     story.append(Spacer(1, 3))
 
     readback_box = [
@@ -480,7 +494,7 @@ def generate_preoperative_planning_pdf(
             Paragraph("<b>Candidate ID</b>", body_bold),
             Paragraph("<b>Target Calyx</b>", body_bold),
             Paragraph("<b>Tract (mm)</b>", body_bold),
-            Paragraph("<b>Min Eff. Clear.</b>", body_bold),
+            Paragraph("<b>Colon Clear.</b>", body_bold),
             Paragraph("<b>Pleural Risk</b>", body_bold),
             Paragraph("<b>Rigid Reach</b>", body_bold),
             Paragraph("<b>Flexible Reach</b>", body_bold),
@@ -573,13 +587,19 @@ def generate_preoperative_planning_pdf(
         ],
         [
             Paragraph("Laterality Gate (Interlock U1)", body_style),
-            Paragraph(f"Side: {laterality_label} | Locked to clinical case", body_style),
-            Paragraph("<font color='#10B981'><b>CONFIRMED</b></font>", body_style)
+            Paragraph(f"Side: {laterality_label} | Locked to clinical case" if is_u1_verified else "Awaiting explicit clinician verification", body_style),
+            Paragraph(
+                "<font color='#10B981'><b>CONFIRMED</b></font>" if is_u1_verified else "<font color='#DC2626'><b>UNCONFIRMED</b></font>",
+                body_style,
+            )
         ],
         [
             Paragraph("Operative Position (Interlock U2)", body_style),
-            Paragraph(f"Position: {position_label} | Motion bounds verified", body_style),
-            Paragraph("<font color='#10B981'><b>CONFIRMED</b></font>", body_style)
+            Paragraph(f"Position: {position_label} | Motion bounds verified" if is_u2_confirmed else "Awaiting operative pose sign-off", body_style),
+            Paragraph(
+                "<font color='#10B981'><b>CONFIRMED</b></font>" if is_u2_confirmed else "<font color='#DC2626'><b>UNCONFIRMED</b></font>",
+                body_style,
+            )
         ]
     ]
     prov_audit_table = Table(prov_audit_data, colWidths=[140, 280, 120])

@@ -67,7 +67,10 @@ def evaluate_thoracic_access_risk(
     lung_mask: np.ndarray,
     rib_11_mask: Optional[np.ndarray],
     rib_12_mask: Optional[np.ndarray],
-    spatial: SpatialOrientation
+    spatial: SpatialOrientation,
+    precomputed_lung_edt: Optional[np.ndarray] = None,
+    rib_11_z_max: Optional[float] = None,
+    rib_12_z_max: Optional[float] = None,
 ) -> ThoracicRiskEvaluation:
     """
     Evaluates thoracic puncture risks without assuming a single fixed pleural offset.
@@ -100,9 +103,12 @@ def evaluate_thoracic_access_risk(
     in_lung = lung_mask[vox_pts_clipped[:, 0], vox_pts_clipped[:, 1], vox_pts_clipped[:, 2]]
     lung_collides = np.any(in_lung)
 
-    # Compute Euclidean distance field to lung parenchyma
-    spacing = spatial.spacing
-    dist_to_lung = ndimage.distance_transform_edt(~lung_mask, sampling=spacing)
+    # Compute Euclidean distance field to lung parenchyma (reusing precomputed EDT if supplied)
+    if precomputed_lung_edt is not None:
+        dist_to_lung = precomputed_lung_edt
+    else:
+        spacing = spatial.spacing
+        dist_to_lung = ndimage.distance_transform_edt(~lung_mask, sampling=spacing)
     pts_dist = dist_to_lung[vox_pts_clipped[:, 0], vox_pts_clipped[:, 1], vox_pts_clipped[:, 2]]
     min_lung_clearance = float(np.min(pts_dist)) if len(pts_dist) > 0 else 999.0
 
@@ -112,16 +118,16 @@ def evaluate_thoracic_access_risk(
     crosses_diaphragm = False
 
     if rib_11_mask is not None and np.any(rib_11_mask):
-        rib_11_z_max = _mask_max_physical_z(rib_11_mask, spatial)
+        r11_z = rib_11_z_max if rib_11_z_max is not None else _mask_max_physical_z(rib_11_mask, spatial)
         traj_z_max = np.max(trajectory_points_lps[:, 2])
-        if traj_z_max >= rib_11_z_max:
+        if traj_z_max >= r11_z:
             supracostal_level = "SUPRACOSTAL_11"
             crosses_diaphragm = True
 
     if supracostal_level == "SUBCOSTAL" and rib_12_mask is not None and np.any(rib_12_mask):
-        rib_12_z_max = _mask_max_physical_z(rib_12_mask, spatial)
+        r12_z = rib_12_z_max if rib_12_z_max is not None else _mask_max_physical_z(rib_12_mask, spatial)
         traj_z_max = np.max(trajectory_points_lps[:, 2])
-        if traj_z_max >= rib_12_z_max:
+        if traj_z_max >= r12_z:
             supracostal_level = "INTERCOSTAL_11_12"
             crosses_diaphragm = True
 

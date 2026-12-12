@@ -10,6 +10,12 @@ import datetime
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
+from xml.sax.saxutils import escape as _xml_escape
+
+
+def _xe(val: object) -> str:
+    """Escape XML element text and attribute values safely."""
+    return _xml_escape(str(val or ""), {'"': "&quot;", "'": "&apos;"})
 
 
 class ReportabilityCategory(str, Enum):
@@ -113,7 +119,7 @@ class EmdrIcsrBuilder:
         xml_lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<MCCI_IN200100UV01 xmlns="urn:hl7-org:v3" ITSVersion="XML_1.0">',
-            f'  <id root="2.16.840.1.113883.3.987" extension="{record.event_id}"/>',
+            f'  <id root="2.16.840.1.113883.3.987" extension="{_xe(record.event_id)}"/>',
             f'  <creationTime value="{timestamp_str}"/>',
             '  <interactionId root="2.16.840.1.113883.1.6" extension="MCCI_IN200100UV01"/>',
             '  <processingCode code="P"/>',
@@ -122,25 +128,25 @@ class EmdrIcsrBuilder:
             '  <PORX_IN040006UV>',
             '    <subject>',
             '      <investigationEvent classCode="INVSTG" moodCode="EVN">',
-            f'        <id root="2.16.840.1.113883.4.9" extension="{record.event_id}"/>',
-            f'        <code code="{triage.category.value}" codeSystem="2.16.840.1.113883.6.96"/>',
-            f'        <text>{record.event_description}</text>',
-            f'        <effectiveTime value="{record.event_date}"/>',
+            f'        <id root="2.16.840.1.113883.4.9" extension="{_xe(record.event_id)}"/>',
+            f'        <code code="{_xe(triage.category.value)}" codeSystem="2.16.840.1.113883.6.96"/>',
+            f'        <text>{_xe(record.event_description)}</text>',
+            f'        <effectiveTime value="{_xe(record.event_date)}"/>',
             '        <!-- Subject: Suspect Medical Device (Section D) -->',
             '        <subjectOf typeCode="SUBJ">',
             '          <deviceInstance classCode="DEV" moodCode="INSTANCE">',
             '            <code code="LLZ" codeSystem="2.16.840.1.113883.6.96" displayName="System, Image Processing, Radiological"/>',
-            f'            <id root="2.16.840.1.113883.4.814" extension="{record.udi_placeholder}"/>',
+            f'            <id root="2.16.840.1.113883.4.814" extension="{_xe(record.udi_placeholder)}"/>',
             '            <manufacturerModelName>AcuCalyx Core</manufacturerModelName>',
-            f'            <softwareVersionNumber>{record.software_version}</softwareVersionNumber>',
-            f'            <lotNumberText>{record.build_id}</lotNumberText>',
-            f'            <signatureText>{record.plan_signature}</signatureText>',
+            f'            <softwareVersionNumber>{_xe(record.software_version)}</softwareVersionNumber>',
+            f'            <lotNumberText>{_xe(record.build_id)}</lotNumberText>',
+            f'            <signatureText>{_xe(record.plan_signature)}</signatureText>',
             '          </deviceInstance>',
             '        </subjectOf>',
             '        <!-- Regulatory Sign-Off Authority -->',
             '        <authorizer typeCode="AUT">',
-            f'          <assignedPerson><name>{authorized_by}</name></assignedPerson>',
-            f'          <signatureText>{signoff_notes}</signatureText>',
+            f'          <assignedPerson><name>{_xe(authorized_by)}</name></assignedPerson>',
+            f'          <signatureText>{_xe(signoff_notes)}</signatureText>',
             '        </authorizer>',
             '      </investigationEvent>',
             '    </subject>',

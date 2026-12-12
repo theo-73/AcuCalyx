@@ -194,14 +194,21 @@ def render_axial_mpr_keyframe(
     # Trajectory center line
     draw.line([(ex_px, ey_px), (tx_px, ty_px)], fill=(16, 185, 129), width=2)
 
-    # Skin Entry Diamond
+    # Composite RGBA overlays onto RGB image
+    rgba_base = img.convert("RGBA")
+    overlay = Image.new("RGBA", rgba_base.size, (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
     d_r = 6
-    draw.polygon([
+    odraw.polygon([
         (ex_px, ey_px - d_r),
         (ex_px + d_r, ey_px),
         (ex_px, ey_px + d_r),
         (ex_px - d_r, ey_px)
-    ], outline=(245, 158, 11), fill=(245, 158, 11, 128))
+    ], outline=(245, 158, 11, 255), fill=(245, 158, 11, 128))
+    odraw.rectangle([(0, 0), (target_w, 20)], fill=(15, 23, 42, 200))
+    img = Image.alpha_composite(rgba_base, overlay).convert("RGB")
+    draw = ImageDraw.Draw(img)
+
     draw.text((ex_px + 8, ey_px - 8), "Skin Entry", fill=(245, 158, 11), font=font)
 
     # Target Reticle (Green concentric rings + crosshairs)
@@ -228,9 +235,8 @@ def render_axial_mpr_keyframe(
     draw.text((8, target_h // 2 - 6), "R", fill=(255, 255, 255), font=font)
     draw.text((target_w - 16, target_h // 2 - 6), "L", fill=(255, 255, 255), font=font)
 
-    # Header Banner
+    # Header Banner Text
     header_text = f"AXIAL MPR @ TARGET (Z = {target_lps[2]:.1f} mm) [Slice {k_target + 1}/{n_slices}]"
-    draw.rectangle([(0, 0), (target_w, 20)], fill=(15, 23, 42, 200))
     draw.text((8, 4), header_text, fill=(243, 244, 246), font=font)
 
     if output_path:
@@ -300,14 +306,21 @@ def render_coronal_mpr_keyframe(
     # Trajectory center line
     draw.line([(ex_px, ey_px), (tx_px, ty_px)], fill=(16, 185, 129), width=2)
 
-    # Skin Entry Marker
+    # Composite RGBA overlays onto RGB base
+    rgba_base = img.convert("RGBA")
+    overlay = Image.new("RGBA", rgba_base.size, (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
     d_r = 6
-    draw.polygon([
+    odraw.polygon([
         (ex_px, ey_px - d_r),
         (ex_px + d_r, ey_px),
         (ex_px, ey_px + d_r),
         (ex_px - d_r, ey_px)
-    ], outline=(245, 158, 11), fill=(245, 158, 11, 128))
+    ], outline=(245, 158, 11, 255), fill=(245, 158, 11, 128))
+    odraw.rectangle([(0, 0), (target_w, 20)], fill=(15, 23, 42, 200))
+    img = Image.alpha_composite(rgba_base, overlay).convert("RGB")
+    draw = ImageDraw.Draw(img)
+
     draw.text((ex_px + 8, ey_px - 8), "Skin Entry", fill=(245, 158, 11), font=font)
 
     # Target Reticle
@@ -334,9 +347,8 @@ def render_coronal_mpr_keyframe(
     draw.text((8, target_h // 2 - 6), "R", fill=(255, 255, 255), font=font)
     draw.text((target_w - 16, target_h // 2 - 6), "L", fill=(255, 255, 255), font=font)
 
-    # Header Banner
+    # Header Banner Text
     header_text = f"CORONAL MPR @ PUNCTURE AXIS (Y = {target_lps[1]:.1f} mm) [Slice {i_target + 1}/{n_coronal_slices}]"
-    draw.rectangle([(0, 0), (target_w, 20)], fill=(15, 23, 42, 200))
     draw.text((8, 4), header_text, fill=(243, 244, 246), font=font)
 
     if output_path:
@@ -380,9 +392,16 @@ def render_bullseye_projection_keyframe(
     draw.line([(cx - radius + 10, cy), (cx + radius - 10, cy)], fill=(71, 85, 105), width=1)
     draw.line([(cx, cy - radius + 10), (cx, cy + radius - 10)], fill=(71, 85, 105), width=1)
 
-    # Calyx Target Zone (Soft green glow)
+    # Calyx Target Zone & translucent banners composited via RGBA overlay
     calyx_r = int(radius * 0.22)
-    draw.ellipse([cx - calyx_r, cy - calyx_r, cx + calyx_r, cy + calyx_r], outline=(16, 185, 129), fill=(16, 185, 129, 40), width=2)
+    rgba_base = img.convert("RGBA")
+    overlay = Image.new("RGBA", rgba_base.size, (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
+    odraw.ellipse([cx - calyx_r, cy - calyx_r, cx + calyx_r, cy + calyx_r], outline=(16, 185, 129, 255), fill=(16, 185, 129, 40), width=2)
+    odraw.rectangle([(16, h - 85), (w - 16, h - 16)], fill=(15, 23, 42, 220), outline=(59, 130, 246, 255), width=1)
+    odraw.rectangle([(0, 0), (w, 24)], fill=(15, 23, 42, 230))
+    img = Image.alpha_composite(rgba_base, overlay).convert("RGB")
+    draw = ImageDraw.Draw(img)
 
     # Coaxial Needle Point: "Down-the-barrel" alignment
     # Needle hub and tip overlap in true bull's-eye alignment
@@ -394,7 +413,6 @@ def render_bullseye_projection_keyframe(
     p_label = f"LAO {p_ang:.1f}°" if p_ang >= 0 else f"RAO {abs(p_ang):.1f}°"
     s_label = f"CRAN {s_ang:.1f}°" if s_ang >= 0 else f"CAUD {abs(s_ang):.1f}°"
 
-    draw.rectangle([(16, h - 85), (w - 16, h - 16)], fill=(15, 23, 42, 220), outline=(59, 130, 246), width=1)
     draw.text((24, h - 80), f"BULL'S-EYE GANTRY PRESETS ({carm_model})", fill=(96, 165, 250), font=font)
     draw.text((24, h - 64), f"Primary Angle: {p_label}  |  Secondary Angle: {s_label}", fill=(243, 244, 246), font=font)
 
@@ -406,8 +424,7 @@ def render_bullseye_projection_keyframe(
 
     draw.text((24, h - 32), "VERBAL READBACK DIRECTIVE: Confirm gantry angles with surgical team.", fill=(239, 68, 68), font=font)
 
-    # Header Banner
-    draw.rectangle([(0, 0), (w, 24)], fill=(15, 23, 42, 230))
+    # Header Banner Text
     draw.text((8, 6), f"C-ARM VIRTUAL FLUOROSCOPY: BULL'S-EYE VIEW [{target_label.upper()}]", fill=(243, 244, 246), font=font)
 
     if output_path:

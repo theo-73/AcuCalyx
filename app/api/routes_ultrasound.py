@@ -12,8 +12,9 @@ Provides:
 
 import io
 import json
+import math
 import threading
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 
 from fastapi import APIRouter, HTTPException, Query, Response
 import numpy as np
@@ -195,6 +196,44 @@ def get_reference_registry_summary(case_id: str) -> Dict[str, Any]:
     }
 
 
+def _build_tilted_probe_pose(
+    entry: np.ndarray,
+    target: np.ndarray,
+    beam_tilt_deg: float,
+) -> Tuple[UltrasoundProbePose, np.ndarray]:
+    """
+    Constructs an in-plane oblique transducer pose slicing through the needle corridor.
+    Pivots the probe laterally around the needle midpoint at `beam_tilt_deg` so the
+    acoustic beam intersects the needle tract obliquely (enabling realistic NAVI evaluation).
+    """
+    base_pose = UltrasoundProbePose.create_aligned_with_trajectory(entry_point=entry, target_point=target)
+    diff = target - entry
+    traj_len = float(np.linalg.norm(diff))
+    needle_tangent = (diff / traj_len) if traj_len > 1e-6 else np.array([0.0, 0.0, 1.0], dtype=float)
+
+    if abs(beam_tilt_deg) < 1e-4 or traj_len < 1e-6:
+        return base_pose, needle_tangent
+
+    theta = math.radians(beam_tilt_deg)
+    beam_dir = math.cos(theta) * base_pose.axial_direction + math.sin(theta) * base_pose.lateral_direction
+    beam_dir /= np.linalg.norm(beam_dir)
+    lat_dir = -math.sin(theta) * base_pose.axial_direction + math.cos(theta) * base_pose.lateral_direction
+    lat_dir /= np.linalg.norm(lat_dir)
+    elev_dir = np.cross(beam_dir, lat_dir)
+    elev_dir /= np.linalg.norm(elev_dir)
+
+    pivot_dist = 0.65 * traj_len
+    pivot_pt = entry + pivot_dist * needle_tangent
+    probe_origin = pivot_pt - pivot_dist * beam_dir
+    pose = UltrasoundProbePose(
+        origin=probe_origin,
+        axial_direction=beam_dir,
+        lateral_direction=lat_dir,
+        elevational_direction=elev_dir,
+    )
+    return pose, needle_tangent
+
+
 @router.get("/{case_id}/us/{candidate_id}/simulated-bmode")
 def get_simulated_bmode_image(
     case_id: str,
@@ -203,6 +242,7 @@ def get_simulated_bmode_image(
     probe_id: str = Query("CURV_C5_2", description="Transducer profile identifier"),
     dynamic_range_db: float = Query(65.0, ge=30.0, le=90.0),
     gain_db: float = Query(0.0, ge=-20.0, le=20.0),
+    beam_tilt_deg: float = Query(50.0, ge=0.0, le=80.0, description="Oblique in-plane probe angle relative to needle axis (deg)"),
 ) -> Response:
     """
     Renders simulated B-mode ultrasound image with stone posterior shadow cone,
@@ -213,10 +253,7 @@ def get_simulated_bmode_image(
     target = np.array(cand.get("target_point", [85.0, -120.0, -60.0]), dtype=float)
 
     probe = get_ultrasound_probe(probe_id)
-    probe_pose = UltrasoundProbePose.create_aligned_with_trajectory(
-        entry_point=entry,
-        target_point=target,
-    )
+    probe_pose, needle_tangent = _build_tilted_probe_pose(entry, target, beam_tilt_deg=beam_tilt_deg)
 
     traj_len = float(np.linalg.norm(target - entry))
     current_depth = min(insertion_depth_mm, traj_len)
@@ -251,12 +288,18 @@ def get_simulated_bmode_image(
             dx = float(spatial.spacing[1]) if hasattr(spatial, "spacing") else getattr(spatial, "pixel_spacing", [1.0, 1.0])[1]
             spacing = (dz, dy, dx)
             origin = (float(spatial.origin[2]), float(spatial.origin[1]), float(spatial.origin[0]))
+            bone_mask_zyx = vol_zyx > 250.0
+            calculus_mask_zyx = (vol_zyx > 400.0) & (~bone_mask_zyx)
+            # Restrict calculus highlighting near target tract if stones exist, without marking distant spine
             result = sim.simulate_from_ct_volume(
                 ct_volume=vol_zyx,
                 voxel_spacing_mm=spacing,
                 volume_origin_mm=origin,
                 probe_pose=probe_pose,
                 needle_trajectory=(entry, target, current_depth),
+                bone_mask=bone_mask_zyx,
+                calculus_mask=calculus_mask_zyx if np.any(calculus_mask_zyx) else None,
+                spatial_orientation=spatial,
             )
         elif meta.get("is_demo", False):
             # High-fidelity synthetic renal ultrasound phantom (demo/rehearsal only)
@@ -264,7 +307,7 @@ def get_simulated_bmode_image(
                 has_stone=True,
                 has_needle=(current_depth > 0.0),
                 stone_depth_mm=min(65.0, traj_len),
-                needle_angle_deg=45.0,
+                needle_angle_deg=beam_tilt_deg,
             )
         else:
             raise HTTPException(
@@ -283,10 +326,12 @@ def get_simulated_bmode_image(
     else:
         png_bytes = result.to_png_bytes()
 
-    # Calculate NAVI for response headers
+    # Calculate true NAVI using distinct needle shaft tangent and ultrasound beam propagation vector
     navi_eval = calculate_needle_acoustic_visibility(
-        needle_tangent=probe_pose.axial_direction,
+        needle_tangent=needle_tangent,
         beam_propagation_direction=probe_pose.axial_direction,
+        elevational_offset_mm=0.0,
+        elevational_slice_fwhm_mm=probe.elevation_slice_thickness_mm,
     )
 
     headers = {
@@ -311,23 +356,64 @@ def get_acoustic_window_report(
     """
     Evaluates multi-factor flank acoustic window for trajectory:
     intercostal rib corridor occlusion, pleural clearance, skin contact conformance, and NAVI.
+    Derives anatomy from the patient CT volume when available.
     """
     cand = _get_candidate_trajectory(case_id, candidate_id)
+    meta = _load_case_meta_optional(case_id)
     entry = np.array(cand.get("entry_point", [120.0, -180.0, -45.0]), dtype=float)
     target = np.array(cand.get("target_point", [85.0, -120.0, -60.0]), dtype=float)
 
     probe = get_ultrasound_probe(probe_id)
+    loaded = load_or_get_case_volume(
+        case_id,
+        meta if meta else None,
+        default_filename="phantom.nii.gz",
+        raise_on_missing=False,
+    )
 
-    # Synthetic rib points approximating posterior 11th & 12th ribs
-    # Rib 11: Z ~ -35, Y ~ -160, X ~ [80, 140]
-    # Rib 12: Z ~ -48, Y ~ -165, X ~ [80, 140]
-    xs = np.linspace(80, 140, 20)
-    rib11 = np.column_stack([xs, np.full_like(xs, -160.0), np.full_like(xs, -35.0)])
-    rib12 = np.column_stack([xs, np.full_like(xs, -165.0), np.full_like(xs, -48.0)])
-    ribs = np.vstack([rib11, rib12])
+    if loaded is not None:
+        vol, spatial = loaded
+        # Extract patient bone voxels (posterolateral near tract) and lung/pleura reflection from CT
+        bone_idx = np.argwhere(vol > 250.0)
+        if len(bone_idx) > 0:
+            if len(bone_idx) > 4000:
+                step = max(1, len(bone_idx) // 4000)
+                bone_idx = bone_idx[::step]
+            bone_pts = spatial.voxel_to_physical(bone_idx)
+            near_mask = (np.linalg.norm(bone_pts - entry, axis=1) <= 90.0) & (np.abs(bone_pts[:, 0]) >= 15.0)
+            ribs = bone_pts[near_mask] if np.any(near_mask) else np.empty((0, 3), dtype=float)
+        else:
+            ribs = np.empty((0, 3), dtype=float)
 
-    pleural_z = -25.0  # Pleural reflection above -25 mm
-    skin_norm = np.array([-0.3, 0.9, 0.1])  # Typical flank surface normal
+        lung_idx = np.argwhere((vol < -450.0))
+        if len(lung_idx) > 0:
+            if len(lung_idx) > 4000:
+                step = max(1, len(lung_idx) // 4000)
+                lung_idx = lung_idx[::step]
+            lung_pts = spatial.voxel_to_physical(lung_idx)
+            # Inferior thoracic lung border above the kidney target forms pleural ceiling prior
+            sup_lung = lung_pts[lung_pts[:, 2] >= target[2]]
+            pleural_z = float(np.percentile(sup_lung[:, 2], 5.0)) - 15.0 if len(sup_lung) > 0 else float(target[2] + 60.0)
+        else:
+            pleural_z = float(max(entry[2], target[2]) + 45.0)
+
+        outward_ref = np.array([entry[0], entry[1] if abs(entry[1]) > 1e-3 else 1.0, 0.0], dtype=float)
+        skin_norm = outward_ref / np.linalg.norm(outward_ref)
+        anatomy_source = "CT_DERIVED"
+    elif meta.get("is_demo", False):
+        # Synthetic rib points strictly for un-imaged demo rehearsal cases
+        xs = np.linspace(80, 140, 20)
+        rib11 = np.column_stack([xs, np.full_like(xs, -160.0), np.full_like(xs, -35.0)])
+        rib12 = np.column_stack([xs, np.full_like(xs, -165.0), np.full_like(xs, -48.0)])
+        ribs = np.vstack([rib11, rib12])
+        pleural_z = -25.0
+        skin_norm = np.array([-0.3, 0.9, 0.1], dtype=float)
+        anatomy_source = "SYNTHETIC_DEMO_PRIOR"
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail=f"CT volume required to evaluate patient-specific acoustic window for case '{case_id}'."
+        )
 
     report = evaluate_flank_acoustic_window(
         entry_point=entry,
@@ -342,6 +428,7 @@ def get_acoustic_window_report(
         "case_id": case_id,
         "candidate_id": candidate_id,
         "probe_id": probe.probe_id,
+        "anatomy_source": anatomy_source,
         "window_category": report.window_category.value,
         "corridor_rib_occlusion_pct": round(report.corridor_rib_occlusion_pct, 1),
         "pleural_clearance_mm": round(report.pleural_clearance_mm, 1),

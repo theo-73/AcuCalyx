@@ -49,6 +49,9 @@ from acucalyx.anatomy.segmentation import (
     AnatomicalCorridorMasks, OrganLabel, StructureProvenance,
     derive_pleural_reflection_envelope, derive_intercostal_neurovascular_risk_zone
 )
+from acucalyx.anatomy.thoracic_risk import (
+    evaluate_thoracic_access_risk, ThoracicVisibilityState, _mask_max_physical_z
+)
 from acucalyx.anatomy.qc import run_segmentation_qc, SegmentationQCResult
 from acucalyx.planning.entry_regions import (
     extract_body_surface_mask, sample_hierarchical_flank_points, FlankSkinPoint
@@ -61,6 +64,7 @@ from acucalyx.planning.stone_reach import evaluate_access_stone_reach
 from acucalyx.planning.pareto_optimizer import (
     CandidateTrajectory, extract_pareto_frontier,
     optimize_pcnl_access_candidates, PlanStatus, PlanEvaluationResult,
+    PleuralRelation, DiaphragmRelation,
     DEFAULT_MIN_CLEARANCE_THRESHOLD_MM,
 )
 from acucalyx.uncertainty.monte_carlo import (
@@ -131,17 +135,18 @@ def totalsegmentator_output_to_corridor_masks(
     with complete cryptographic provenance and derived thoracic risk zones.
     """
     masks = AnatomicalCorridorMasks(spatial_orientation=spatial_orientation)
+    is_native = ts_output.provenance.execution_mode == "NATIVE_EXECUTION"
     for hazard_name, mask_arr in ts_output.hazard_masks.items():
         prov = StructureProvenance(
             organ_label=hazard_name,
-            tier="TIER1_BROAD_HAZARD",
+            tier="TIER1_BROAD_HAZARD" if is_native else "SYNTHETIC_FALLBACK",
             source_backend=f"TotalSegmentator_{ts_output.provenance.model_version}",
             model_version=ts_output.provenance.model_version,
-            model_hash_sha256="N/A",
+            model_hash_sha256="UNVERIFIED_EXTERNAL_WEIGHTS" if is_native else "N/A",
             training_dataset_id="TotalSegmentator_Dataset_v2",
-            visibility_state="DIRECTLY_VISUALIZED",
-            segmentation_status="AUTOMATED_NEURAL" if ts_output.provenance.execution_mode == "NATIVE_EXECUTION" else "HEURISTIC_FALLBACK",
-            confidence_qc_score=0.92,
+            visibility_state="DIRECTLY_VISUALIZED" if is_native else "ESTIMATED_PRIOR",
+            segmentation_status="AUTOMATED_NEURAL" if is_native else "HEURISTIC_FALLBACK",
+            confidence_qc_score=0.92 if is_native else 0.45,
         )
         if hazard_name == "kidney_left":
             masks.set_mask(OrganLabel.KIDNEY_LEFT, mask_arr > 0, prov)
@@ -161,6 +166,10 @@ def totalsegmentator_output_to_corridor_masks(
             masks.set_mask(OrganLabel.RIB_RIGHT_12, mask_arr > 0, prov)
         elif hazard_name == "rib_right_11":
             masks.set_mask(OrganLabel.RIB_RIGHT_11, mask_arr > 0, prov)
+        elif hazard_name == "lung_lower_lobe_left":
+            masks.set_mask(OrganLabel.LUNG_LEFT, mask_arr > 0, prov)
+        elif hazard_name == "lung_lower_lobe_right":
+            masks.set_mask(OrganLabel.LUNG_RIGHT, mask_arr > 0, prov)
 
     ribs_comb = masks.get_combined_ribs_mask(side=target_side)
     if ribs_comb is not None and np.any(ribs_comb):
@@ -168,10 +177,14 @@ def totalsegmentator_output_to_corridor_masks(
         lbl_nv = OrganLabel.INTERCOSTAL_NV_BUNDLE_LEFT if target_side == "left" else OrganLabel.INTERCOSTAL_NV_BUNDLE_RIGHT
         masks.set_mask(lbl_nv, nv_zone)
 
-    pleural_env = derive_pleural_reflection_envelope(
-        ribs_comb if ribs_comb is not None else np.zeros_like(ts_output.kidney_mask, dtype=bool),
-        spatial_orientation
+    lung_lbl = OrganLabel.LUNG_LEFT if target_side == "left" else OrganLabel.LUNG_RIGHT
+    lung_arr = masks.get_mask(lung_lbl)
+    pleura_seed = (
+        lung_arr
+        if (lung_arr is not None and np.any(lung_arr))
+        else (ribs_comb if ribs_comb is not None else np.zeros_like(ts_output.kidney_mask, dtype=bool))
     )
+    pleural_env = derive_pleural_reflection_envelope(pleura_seed, spatial_orientation)
     lbl_pl = OrganLabel.PLEURAL_ENVELOPE_LEFT if target_side == "left" else OrganLabel.PLEURAL_ENVELOPE_RIGHT
     masks.set_mask(lbl_pl, pleural_env)
 
@@ -268,7 +281,7 @@ def segment_heuristic_anatomy(
         # Expected retroperitoneal renal fossa location is `expected_kc` (computed above)
         labeled, num_features = ndimage.label(kidney_hu_candidate)
         if num_features > 0:
-            best_idx = 1
+            best_idx: Optional[int] = None
             best_score = float("inf")
             for f_idx in range(1, num_features + 1):
                 comp = labeled == f_idx
@@ -284,7 +297,7 @@ def segment_heuristic_anatomy(
                 if dist < best_score:
                     best_score = dist
                     best_idx = f_idx
-            kidney_mask = labeled == best_idx
+            kidney_mask = (labeled == best_idx) if best_idx is not None else np.zeros_like(volume_hu, dtype=bool)
         else:
             kidney_mask = np.zeros_like(volume_hu, dtype=bool)
 
@@ -479,7 +492,7 @@ def run_planning_pipeline(
         with open(out_path / "pcs_visibility.json", "w") as f:
             json.dump(
                 {
-                    "state": "UNAVAILABLE",
+                    "state": PCSVisibilityState.NOT_ASSESSABLE.value,
                     "reasons": list(quality_gate.rejection_reasons) or ["DICOM Quality Gate Rejected."],
                     "is_contrast_enhanced": rejected_is_contrast,
                     "confidence_score": 0.0,
@@ -794,6 +807,24 @@ def run_planning_pipeline(
             key=lambda z: float(np.linalg.norm(z.apex_papilla_lps_mm - target_point_override))
         )[:1]
 
+    # Precompute lung EDT and rib Z bounds once for real thoracic risk annotation
+    lung_mask_side = anatomy_masks.get_mask(
+        OrganLabel.LUNG_LEFT if side.lower() == "left" else OrganLabel.LUNG_RIGHT
+    )
+    rib11_mask_side = anatomy_masks.get_mask(
+        OrganLabel.RIB_LEFT_11 if side.lower() == "left" else OrganLabel.RIB_RIGHT_11
+    )
+    rib12_mask_side = anatomy_masks.get_mask(
+        OrganLabel.RIB_LEFT_12 if side.lower() == "left" else OrganLabel.RIB_RIGHT_12
+    )
+    lung_edt = (
+        ndimage.distance_transform_edt(~lung_mask_side, sampling=spatial.spacing)
+        if (lung_mask_side is not None and np.any(lung_mask_side))
+        else None
+    )
+    rib11_z_max = _mask_max_physical_z(rib11_mask_side, spatial) if (rib11_mask_side is not None and np.any(rib11_mask_side)) else None
+    rib12_z_max = _mask_max_physical_z(rib12_mask_side, spatial) if (rib12_mask_side is not None and np.any(rib12_mask_side)) else None
+
     candidates: List[CandidateTrajectory] = []
     cand_counter = 1
 
@@ -821,6 +852,31 @@ def run_planning_pipeline(
 
             # Minimum effective clearance (fail closed to 0.0 when no hazards evaluated)
             min_eff = min((h.effective_clearance_mm for h in hazard_evals), default=0.0)
+
+            # Thoracic & diaphragmatic relation evaluation
+            pleural_rel = PleuralRelation.NO_INTERSECTION.value
+            diaphragm_rel = DiaphragmRelation.SUBDIAPHRAGMATIC.value
+            if lung_edt is not None and lung_mask_side is not None:
+                traj_samples = traj.sample_points(step_mm=2.0)
+                t_eval = evaluate_thoracic_access_risk(
+                    trajectory_points_lps=traj_samples,
+                    lung_mask=lung_mask_side,
+                    rib_11_mask=rib11_mask_side,
+                    rib_12_mask=rib12_mask_side,
+                    spatial=spatial,
+                    precomputed_lung_edt=lung_edt,
+                    rib_11_z_max=rib11_z_max,
+                    rib_12_z_max=rib12_z_max,
+                )
+                if t_eval.lung_parenchyma_clearance_mm <= 0.0 or t_eval.pleural_reflection_clearance_mm <= 0.0:
+                    pleural_rel = PleuralRelation.DIRECT_INTERSECTION.value
+                elif t_eval.pleural_reflection_clearance_mm < 10.0:
+                    pleural_rel = PleuralRelation.MARGINAL_CLEARANCE.value
+                if t_eval.crosses_diaphragm:
+                    diaphragm_rel = DiaphragmRelation.TRANSDIAPHRAGMATIC.value
+            elif skin_pt.rib_approach_classification in ("INTERCOSTAL_11_12", "SUPRACOSTAL_11", "SUPRACOSTAL_10"):
+                diaphragm_rel = DiaphragmRelation.TRANSDIAPHRAGMATIC.value
+                pleural_rel = PleuralRelation.MARGINAL_CLEARANCE.value
 
             # Stone reachability
             reach_info = evaluate_access_stone_reach(
@@ -850,7 +906,9 @@ def run_planning_pipeline(
                 required_scope_deflection_deg=float(reach_info.max_required_deflection_deg),
                 access_rib_classification=skin_pt.rib_approach_classification,
                 is_pareto_optimal=False,
-                confidence_tier=conf_tier
+                confidence_tier=conf_tier,
+                pleural_relation=pleural_rel,
+                diaphragm_relation=diaphragm_rel,
             )
             candidates.append(cand)
             cand_counter += 1
@@ -865,7 +923,7 @@ def run_planning_pipeline(
         candidates=candidates,
         instrument_profile=STANDARD_RIGID_NEPHROSCOPE,
         min_clearance_threshold_mm=effective_min_clearance,
-        evidence_valid=quality_gate.passed,
+        evidence_valid=quality_gate.passed or bool(cfg.get("allow_marginal", False)),
         anatomy_supported=anatomy_supported,
         target_identifiable=(len(active_puncture_zones) > 0),
         uncertainty_exceeded=False
@@ -891,38 +949,30 @@ def run_planning_pipeline(
     # -------------------------------------------------------------
     # Step 8: Empirical Monte Carlo Uncertainty Simulation
     # -------------------------------------------------------------
-    logger.info("Running Monte Carlo stochastic perturbation tests...")
     monte_carlo_assessments: Dict[str, List[MonteCarloRiskAssessment]] = {}
     mc_iterations = cfg.get("monte_carlo_samples", 200)
     base_seed = int(cfg.get("random_seed", 42))
-
-    for cand in top_candidates:
-        cand_assessments: List[MonteCarloRiskAssessment] = []
-        cand_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
-        if df_colon is not None:
-            mc_col = run_monte_carlo_clearance_analysis(
-                trajectory=cand_seg,
-                distance_field=df_colon,
-                hazard_name="colon",
-                num_iterations=mc_iterations,
-                random_seed=derive_mc_seed(base_seed, cand.candidate_id, "colon"),
-            )
-            cand_assessments.append(mc_col)
-        if df_pleura is not None:
-            mc_pl = run_monte_carlo_clearance_analysis(
-                trajectory=cand_seg,
-                distance_field=df_pleura,
-                hazard_name="pleural_recess",
-                num_iterations=mc_iterations,
-                random_seed=derive_mc_seed(base_seed, cand.candidate_id, "pleural_recess"),
-            )
-            cand_assessments.append(mc_pl)
-        monte_carlo_assessments[cand.candidate_id] = cand_assessments
-
-    # Post-Monte Carlo uncertainty gate: exclude survivors exceeding max collision probability
     max_collision_prob = float(cfg.get("max_collision_probability", DEFAULT_MAX_COLLISION_PROBABILITY))
     excluded_for_uncertainty: List[Dict[str, Any]] = []
-    if top_candidates:
+
+    if plan_exec_status == "SUCCESS" and top_candidates:
+        logger.info("Running Monte Carlo stochastic perturbation tests across all segmented hazards...")
+        for cand in top_candidates:
+            cand_assessments: List[MonteCarloRiskAssessment] = []
+            cand_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
+            for df_haz, h_name, _, _, _ in hazard_specs:
+                if df_haz is None:
+                    continue
+                mc_haz = run_monte_carlo_clearance_analysis(
+                    trajectory=cand_seg,
+                    distance_field=df_haz,
+                    hazard_name=h_name,
+                    num_iterations=mc_iterations,
+                    random_seed=derive_mc_seed(base_seed, cand.candidate_id, h_name),
+                )
+                cand_assessments.append(mc_haz)
+            monte_carlo_assessments[cand.candidate_id] = cand_assessments
+
         surviving_after_mc: List[CandidateTrajectory] = []
         for cand in top_candidates:
             cand_mc = monte_carlo_assessments.get(cand.candidate_id, [])
@@ -955,19 +1005,20 @@ def run_planning_pipeline(
             top_candidates = surviving_after_mc
 
     # -------------------------------------------------------------
-    # Step 9: Virtual Fluoroscopy Projection Simulation
+    # Step 9: Virtual Fluoroscopy Projection Simulation (only when feasible plan exists)
     # -------------------------------------------------------------
-    logger.info("Simulating virtual fluoroscopy C-arm projections...")
     fluoroscopy_views: Dict[str, Dict[str, ProjectedTrajectoryView]] = {}
-    for cand in top_candidates:
-        cand_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
-        view_bullseye = simulate_trajectory_projection(cand_seg, view_type="BULLS_EYE")
-        view_progression = simulate_trajectory_projection(cand_seg, view_type="PROGRESSION")
+    if plan_exec_status == "SUCCESS" and top_candidates:
+        logger.info("Simulating virtual fluoroscopy C-arm projections...")
+        for cand in top_candidates:
+            cand_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
+            view_bullseye = simulate_trajectory_projection(cand_seg, view_type="BULLS_EYE")
+            view_progression = simulate_trajectory_projection(cand_seg, view_type="PROGRESSION")
 
-        fluoroscopy_views[cand.candidate_id] = {
-            "BULLS_EYE": view_bullseye,
-            "PROGRESSION": view_progression
-        }
+            fluoroscopy_views[cand.candidate_id] = {
+                "BULLS_EYE": view_bullseye,
+                "PROGRESSION": view_progression
+            }
 
     # -------------------------------------------------------------
     # Step 10: 3D Surface Meshes & Trajectory Cylinders Export
@@ -975,15 +1026,49 @@ def run_planning_pipeline(
     logger.info("Generating 3D surface meshes (GLB & STL)...")
     mesh_exports: Dict[str, MeshExportResult] = {}
 
-    # Kidney mesh
+    # Kidney mesh (only preserve preseeded demo GLB when explicitly requested or mask absent)
     is_demo_mode = cfg.get("demo_mode", False)
-    if is_demo_mode and (meshes_dir / "kidney.glb").exists():
-        logger.info("Preserving high-fidelity anatomical kidney mesh in demo mode.")
+    if (cfg.get("preserve_preseeded_meshes", False) or (is_demo_mode and not np.any(kidney_mask))) and (meshes_dir / "kidney.glb").exists():
+        logger.info("Preserving preseeded anatomical kidney mesh.")
     elif np.any(kidney_mask):
         k_mesh = mask_to_surface_mesh(kidney_mask, spatial, target_faces=15000)
         res_k = export_mesh_glb(k_mesh, meshes_dir / "kidney.glb", organ_name="kidney")
         export_mesh_stl(k_mesh, meshes_dir / "kidney.stl", organ_name="kidney")
         mesh_exports["kidney"] = res_k
+
+        # Keep substructure meshes synchronized with the segmented kidney geometry
+        template_substructures = (
+            "renal_capsule.glb",
+            "medulla_pyramids.glb",
+            "collecting_system.glb",
+            "renal_arteries.glb",
+            "renal_veins.glb",
+            "renal_nerves.glb",
+            "nephron_unit.glb",
+            "nephrons.glb",
+            "renal_sinus_fat.glb",
+            "combined_anatomical_kidney.glb",
+        )
+        if is_demo_mode and len(k_mesh.vertices) > 0:
+            from acucalyx.geometry.anatomical_kidney_builder import AnatomicalKidneyBuilder
+            k_bounds = k_mesh.bounds
+            k_center = (k_bounds[0] + k_bounds[1]) / 2.0
+            k_radii = np.maximum((k_bounds[1] - k_bounds[0]) / 2.0, [6.0, 5.0, 10.0])
+            s_center = tuple(float(v) for v in stone_morphs[0].centroid_lps_mm) if stone_morphs else None
+            s_radius = max(2.0, float(stone_morphs[0].max_feret_diameter_mm) / 2.0) if stone_morphs else 5.0
+            AnatomicalKidneyBuilder(
+                center=tuple(float(v) for v in k_center),
+                radii=tuple(float(v) for v in k_radii),
+                stone_center=s_center,
+                stone_radius=s_radius,
+            ).build_complete_anatomical_package(
+                meshes_dir, include_exterior_meshes=False, include_stone=False
+            )
+        else:
+            for sub_name in template_substructures:
+                sub_path = meshes_dir / sub_name
+                if sub_path.is_file():
+                    sub_path.unlink(missing_ok=True)
 
     # Stones mesh
     if raw_stones:
@@ -1007,32 +1092,40 @@ def run_planning_pipeline(
         res_r = export_mesh_glb(r_mesh, meshes_dir / "ribs.glb", organ_name="ribs")
         mesh_exports["ribs"] = res_r
 
-    # Candidate needles as GLB
-    for i, cand in enumerate(top_candidates[:3]):
-        traj_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
-        # Preferred is green, others gold/orange
-        needle_color = (0.1, 0.85, 0.2, 1.0) if i == 0 else (0.9, 0.7, 0.1, 1.0)
-        needle_mesh = create_needle_cylinder_mesh(traj_seg, radius_mm=0.9, color_rgba=needle_color)
-        res_n = export_mesh_glb(needle_mesh, meshes_dir / f"needle_{cand.candidate_id}.glb", organ_name="needle")
-        mesh_exports[f"needle_{cand.candidate_id}"] = res_n
+    # Candidate needles as GLB (only when feasible plan exists)
+    if plan_exec_status == "SUCCESS":
+        for i, cand in enumerate(top_candidates[:3]):
+            traj_seg = LineSegment3D(cand.entry_point_lps, cand.target_point_lps)
+            # Preferred is green, others gold/orange
+            needle_color = (0.1, 0.85, 0.2, 1.0) if i == 0 else (0.9, 0.7, 0.1, 1.0)
+            needle_mesh = create_needle_cylinder_mesh(traj_seg, radius_mm=0.9, color_rgba=needle_color)
+            res_n = export_mesh_glb(needle_mesh, meshes_dir / f"needle_{cand.candidate_id}.glb", organ_name="needle")
+            mesh_exports[f"needle_{cand.candidate_id}"] = res_n
 
     # -------------------------------------------------------------
-    # Step 11: Preoperative Planning PDF Report
+    # Step 11: Preoperative Planning PDF Report (only when feasible plan exists)
     # -------------------------------------------------------------
-    logger.info("Rendering Preoperative Planning Report PDF...")
-    pdf_path = out_path / "report.pdf"
-    generate_preoperative_planning_pdf(
-        output_path=pdf_path,
-        provenance=provenance,
-        quality_gate=quality_gate,
-        pcs_visibility=pcs_result,
-        stones=stone_morphs,
-        attenuations=stone_attens,
-        candidates=top_candidates,
-        verified_laterality=side.upper(),
-        volume_hu=volume_hu,
-        spatial=spatial
-    )
+    pdf_path: Optional[Path] = None
+    if plan_exec_status == "SUCCESS" and top_candidates:
+        logger.info("Rendering Preoperative Planning Report PDF...")
+        pdf_path = out_path / "report.pdf"
+        generate_preoperative_planning_pdf(
+            output_path=pdf_path,
+            provenance=provenance,
+            quality_gate=quality_gate,
+            pcs_visibility=pcs_result,
+            stones=stone_morphs,
+            attenuations=stone_attens,
+            candidates=top_candidates,
+            verified_laterality=side.upper(),
+            volume_hu=volume_hu,
+            spatial=spatial
+        )
+    else:
+        stale_pdf = out_path / "report.pdf"
+        if stale_pdf.exists():
+            stale_pdf.unlink(missing_ok=True)
+        logger.info("Skipping Preoperative Planning Report PDF because status=%s.", plan_exec_status)
 
     # -------------------------------------------------------------
     # Step 12: Save Machine-Readable JSON Manifests
@@ -1066,6 +1159,7 @@ def run_planning_pipeline(
         stones_data.append({
             "stone_id": m.stone_id,
             "volume_mm3": round(m.volume_mm3, 1),
+            "volume_voxels": int(m.volume_voxels),
             "max_feret_diameter_mm": round(m.max_feret_diameter_mm, 2),
             "centroid_lps_mm": [round(float(c), 2) for c in m.centroid_lps_mm],
             "bounding_box_span_mm": [round(float(s), 2) for s in m.bounding_box_span_mm],
@@ -1105,6 +1199,8 @@ def run_planning_pipeline(
             "reachable_stone_fraction": round(c.reachable_stone_fraction, 3),
             "required_scope_deflection_deg": round(c.required_scope_deflection_deg, 1),
             "access_rib_classification": c.access_rib_classification,
+            "pleural_relation": c.pleural_relation,
+            "diaphragm_relation": c.diaphragm_relation,
             "confidence_tier": c.confidence_tier,
             "is_pareto_optimal": c.is_pareto_optimal,
             "hazards": hazards

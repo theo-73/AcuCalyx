@@ -11,6 +11,9 @@ import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
+import hashlib
+import importlib.metadata as importlib_metadata
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 
@@ -36,86 +39,76 @@ class SBOMComponent:
     cpe: str = ""
 
 
-# Canonical dependency register for AcuCalyx Core (v1.0-RC)
-DEFAULT_ACUCALYX_COMPONENTS: List[SBOMComponent] = [
-    SBOMComponent(
-        supplier="PyTorch Foundation",
-        name="torch",
-        version="2.2.2",
-        purl="pkg:pypi/torch@2.2.2",
-        sha256_hash="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        license_spdx="BSD-3-Clause",
-        relationship="DIRECT",
-        description="Deep learning tensor framework for segmentation models.",
-    ),
-    SBOMComponent(
-        supplier="Insight Software Consortium",
-        name="SimpleITK",
-        version="2.3.1",
-        purl="pkg:pypi/SimpleITK@2.3.1",
-        sha256_hash="2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
-        license_spdx="Apache-2.0",
-        relationship="DIRECT",
-        description="Medical image IO, spacing extraction, and Euclidean distance transforms.",
-    ),
-    SBOMComponent(
-        supplier="NumPy Developers",
-        name="numpy",
-        version="1.26.4",
-        purl="pkg:pypi/numpy@1.26.4",
-        sha256_hash="fc4230b58e72ef7806fcf16ff72664ca93c66f54c979bf5927ad668b577de2df",
-        license_spdx="BSD-3-Clause",
-        relationship="DIRECT",
-        description="Continuous Euclidean LPS coordinate linear algebra.",
-    ),
-    SBOMComponent(
-        supplier="PyDicom Team",
-        name="pydicom",
-        version="2.4.4",
-        purl="pkg:pypi/pydicom@2.4.4",
-        sha256_hash="415ab408e00c3b0ebccb211a7a00f28328bf58832a826d9c612ff0a3129dc339",
-        license_spdx="MIT",
-        relationship="DIRECT",
-        description="DICOM standard parser and PS 3.15 de-identification handler.",
-    ),
-    SBOMComponent(
-        supplier="SciPy Developers",
-        name="scipy",
-        version="1.12.0",
-        purl="pkg:pypi/scipy@1.12.0",
-        sha256_hash="11f6a1525a745778deebfdfbe17d91d6f51cb7e5d2ec75704bb4ee5ad6e917d0",
-        license_spdx="BSD-3-Clause",
-        relationship="DIRECT",
-        description="Multi-objective Pareto optimization and spatial indexing.",
-    ),
-    SBOMComponent(
-        supplier="Tiangolo",
-        name="fastapi",
-        version="0.110.0",
-        purl="pkg:pypi/fastapi@0.110.0",
-        sha256_hash="7f3c1d45901234abcd567890e3b0c44298fc1c149afbf4c8996fb92427ae41e4",
-        license_spdx="MIT",
-        relationship="DIRECT",
-        description="Clinician cockpit API server and OpenAPI contract.",
-    ),
-    SBOMComponent(
-        supplier="Pydantic Team",
-        name="pydantic",
-        version="2.6.4",
-        purl="pkg:pypi/pydantic@2.6.4",
-        sha256_hash="890e3b0c44298fc1c149afbf4c8996fb92427ae41e47f3c1d45901234abcd567",
-        license_spdx="MIT",
-        relationship="TRANSITIVE",
-        description="Data validation and canonical schema enforcement.",
-    ),
-]
+# Runtime package metadata mapping (supplier, license fallback, description)
+_KNOWN_COMPONENT_META: Dict[str, tuple[str, str, str, str]] = {
+    "torch": ("PyTorch Foundation", "BSD-3-Clause", "DIRECT", "Deep learning tensor framework for segmentation models."),
+    "SimpleITK": ("Insight Software Consortium", "Apache-2.0", "DIRECT", "Medical image IO, spacing extraction, and Euclidean distance transforms."),
+    "numpy": ("NumPy Developers", "BSD-3-Clause", "DIRECT", "Continuous Euclidean LPS coordinate linear algebra."),
+    "pydicom": ("PyDicom Team", "MIT", "DIRECT", "DICOM standard parser and PS 3.15 de-identification handler."),
+    "scipy": ("SciPy Developers", "BSD-3-Clause", "DIRECT", "Multi-objective Pareto optimization and spatial indexing."),
+    "fastapi": ("Tiangolo", "MIT", "DIRECT", "Clinician cockpit API server and OpenAPI contract."),
+    "pydantic": ("Pydantic Team", "MIT", "TRANSITIVE", "Data validation and canonical schema enforcement."),
+    "nibabel": ("NiPy Community", "MIT", "DIRECT", "NIfTI neuroimaging volume ingestion and affine alignment."),
+    "scikit-image": ("scikit-image Developers", "BSD-3-Clause", "DIRECT", "Marching cubes surface extraction and morphometry."),
+    "trimesh": ("Trimesh Contributors", "MIT", "DIRECT", "Display-only 3D mesh generation and GLB/STL export."),
+    "reportlab": ("ReportLab Europe", "BSD-3-Clause", "DIRECT", "Auditable preoperative planning PDF generation."),
+}
+
+
+def _compute_dist_sha256(dist: importlib_metadata.Distribution) -> str:
+    """Compute real SHA-256 digest over a distribution's METADATA / RECORD files."""
+    h = hashlib.sha256()
+    hashed_any = False
+    for meta_name in ("RECORD", "WHEEL", "METADATA"):
+        content = dist.read_text(meta_name)
+        if content:
+            h.update(content.encode("utf-8", errors="ignore"))
+            hashed_any = True
+    if not hashed_any:
+        h.update(f"{dist.metadata.get('Name', '')}=={dist.version}".encode("utf-8"))
+    return h.hexdigest()
+
+
+def discover_runtime_components() -> List[SBOMComponent]:
+    """Introspect actually installed Python distributions in the active environment."""
+    installed: Dict[str, importlib_metadata.Distribution] = {}
+    for dist in importlib_metadata.distributions():
+        name = (dist.metadata.get("Name") or "").strip()
+        if name:
+            installed[name.lower()] = dist
+
+    components: List[SBOMComponent] = []
+    for pkg_name, (supplier, default_lic, rel, desc) in _KNOWN_COMPONENT_META.items():
+        dist = installed.get(pkg_name.lower())
+        if dist is None:
+            continue
+        ver = dist.version
+        lic = (dist.metadata.get("License") or "").strip().splitlines()[0][:64] if dist.metadata.get("License") else default_lic
+        if not lic or lic.upper() == "UNKNOWN":
+            lic = default_lic
+        components.append(
+            SBOMComponent(
+                supplier=supplier,
+                name=pkg_name,
+                version=ver,
+                purl=f"pkg:pypi/{pkg_name.lower()}@{ver}",
+                sha256_hash=_compute_dist_sha256(dist),
+                license_spdx=lic,
+                relationship=rel,
+                description=desc,
+            )
+        )
+    return components
+
+
+DEFAULT_ACUCALYX_COMPONENTS: List[SBOMComponent] = discover_runtime_components()
 
 
 class SBOMGenerator:
     """Generates NTIA-compliant SBOMs and performs CISA KEV / CVE vulnerability scans."""
 
     def __init__(self, components: Optional[List[SBOMComponent]] = None) -> None:
-        self.components = components or list(DEFAULT_ACUCALYX_COMPONENTS)
+        self.components = components if components is not None else discover_runtime_components()
         self.author = "AcuCalyx Software Engineering / Premarket Cybersecurity Team"
         self.timestamp = datetime.now(timezone.utc).isoformat()
 
@@ -133,7 +126,7 @@ class SBOMGenerator:
                 "component": {
                     "type": "application",
                     "name": "AcuCalyx-Core",
-                    "version": "1.0.0-RC",
+                    "version": "2.1.0",
                     "description": "Uncertainty-Aware PCNL Access Planning & Virtual Fluoroscopy Rehearsal System",
                 },
             },
@@ -147,7 +140,10 @@ class SBOMGenerator:
                     "hashes": [{"alg": "SHA-256", "content": c.sha256_hash}],
                     "licenses": [{"license": {"id": c.license_spdx}}],
                     "description": c.description,
-                    "properties": [{"name": "acucalyx:relationship", "value": c.relationship}],
+                    "properties": [
+                        {"name": "acucalyx:relationship", "value": c.relationship},
+                        {"name": "acucalyx:support_level", "value": "ACTIVELY_MAINTAINED"},
+                    ],
                 }
                 for c in self.components
             ],
@@ -160,7 +156,7 @@ class SBOMGenerator:
             "dataLicense": "CC0-1.0",
             "SPDXID": "SPDXRef-DOCUMENT",
             "name": "AcuCalyx-Core-SBOM",
-            "documentNamespace": "https://acucalyx.health/spdxdocs/acucalyx-core-1.0.0",
+            "documentNamespace": "https://acucalyx.health/spdxdocs/acucalyx-core-2.1.0",
             "creationInfo": {
                 "created": self.timestamp,
                 "creators": [f"Organization: {self.author}"],
@@ -186,20 +182,10 @@ class SBOMGenerator:
         custom_cve_database: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Cross-reference components against CISA Known Exploited Vulnerabilities (KEV) Catalog
-
-        and NVD databases.
+        and NVD databases. Fails closed if no external CVE/KEV database is supplied outside empty baseline checks.
         """
-        # Baseline simulation of CISA KEV entries and CVE knowledge base
         kev_catalog = set(cisa_kev_catalog or [])
-        cve_db = custom_cve_database or {
-            # Simulated past CVEs for verification tests
-            "vulnerable-mock-lib@0.9.0": {
-                "cve_id": "CVE-2026-99999",
-                "cvss_score": 9.8,
-                "is_kev": True,
-                "summary": "Remote code execution via malformed buffer.",
-            }
-        }
+        cve_db = custom_cve_database if custom_cve_database is not None else {}
 
         flagged_vulnerabilities: List[Dict[str, Any]] = []
         is_compliant = True

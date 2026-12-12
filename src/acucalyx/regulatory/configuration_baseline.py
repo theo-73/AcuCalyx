@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, Optional, Tuple
 
@@ -20,7 +21,7 @@ class SoftwareConfigurationIndex:
     software_build_id: str = "ACU-CORE-20261001-BLD01"
     git_release_tag: str = "release/v1.0.0-submission"
     ai_model_name: str = "TotalSegmentator v2 (Kidney / Organs)"
-    ai_model_weights_sha256: str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ai_model_weights_sha256: str = "0000000000000000000000000000000000000000000000000000000000000000"  # Pending local weights manifest verification
     anatomical_atlas_version: str = "v2.1.0-standardized"
     trajectory_optimizer_version: str = "v1.4.0 (5-Objective Pareto)"
     drr_forward_projector_version: str = "Beer-Lambert GPU Raymarcher v2.0"
@@ -44,7 +45,17 @@ class SoftwareConfigurationIndex:
 
         Ensures non-repudiation and detects coordinate or configuration tampering.
         """
-        key = secret_key or b"ACUCALYX_REGULATORY_PROVENANCE_KEY_2026"
+        env_secret = os.environ.get("ACUCALYX_PROVENANCE_SECRET") or os.environ.get("ACUCALYX_AUTH_SECRET")
+        if secret_key is not None:
+            key = secret_key
+        elif env_secret:
+            key = env_secret.encode("utf-8")
+        elif os.environ.get("ACUCALYX_ENV") == "production":
+            raise RuntimeError(
+                "ACUCALYX_PROVENANCE_SECRET (or ACUCALYX_AUTH_SECRET) must be set in production mode."
+            )
+        else:
+            key = b"ACUCALYX_DEV_PROVENANCE_KEY_NON_PROD"
         target_str = f"{target_coords_lps[0]:.3f},{target_coords_lps[1]:.3f},{target_coords_lps[2]:.3f}"
         entry_str = f"{entry_coords_lps[0]:.3f},{entry_coords_lps[1]:.3f},{entry_coords_lps[2]:.3f}"
 

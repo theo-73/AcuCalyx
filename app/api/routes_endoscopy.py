@@ -384,9 +384,8 @@ def get_trajectory_reachability(
             "is_flexible_reachable": res.is_flexible_reachable,
             "required_deflection_deg": round(res.required_deflection_deg, 1),
             "active_deflection_limit_deg": round(res.active_deflection_limit_deg, 1),
-            "min_lumen_feret_mm": round(res.min_lumen_feret_mm, 2),
-            "instrument_outer_diameter_mm": round(res.instrument_outer_diameter_mm, 2),
             "clearance_margin_mm": round(res.clearance_margin_mm, 2),
+            "deflection_clearance_deg": round(res.active_deflection_limit_deg - res.required_deflection_deg, 1),
             "infundibulopelvic_angle_deg": round(res.infundibulopelvic_angle_deg, 1),
             "path_length_from_sheath_mm": round(res.path_length_from_sheath_mm, 1),
             "max_path_curvature": round(res.max_path_curvature, 4),
@@ -405,6 +404,12 @@ def get_trajectory_reachability(
             "status": res.status.value,
         })
 
+    deflection_margins = [
+        round(res.active_deflection_limit_deg - res.required_deflection_deg, 1)
+        for res in report.calyx_results.values()
+    ]
+    min_deflection_margin_deg = min(deflection_margins) if deflection_margins else None
+
     return {
         "case_id": case_id,
         "candidate_id": candidate_id,
@@ -416,6 +421,8 @@ def get_trajectory_reachability(
         "overall_reachability_fraction": round(report.overall_reachability_fraction, 3),
         "reachable_calyces_count": len(report.reachable_calyx_ids),
         "total_calyces_count": len(graph.calyces),
+        "min_deflection_margin_deg": min_deflection_margin_deg,
+        "requires_secondary_puncture": len(report.unreachable_calyx_ids) > 0,
         "reachable_calyx_ids": report.reachable_calyx_ids,
         "unreachable_calyx_ids": report.unreachable_calyx_ids,
         "rigid_accessible_calyx_ids": report.rigid_accessible_calyx_ids,

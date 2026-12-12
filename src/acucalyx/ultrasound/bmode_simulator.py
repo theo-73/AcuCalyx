@@ -16,7 +16,7 @@ Provides:
 from dataclasses import dataclass
 import io
 import math
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 import numpy as np
 from PIL import Image
 
@@ -87,6 +87,7 @@ class BModeUltrasoundSimulator:
         needle_trajectory: Optional[Tuple[np.ndarray, np.ndarray, float]] = None,
         bone_mask: Optional[np.ndarray] = None,
         calculus_mask: Optional[np.ndarray] = None,
+        spatial_orientation: Optional[Any] = None,
     ) -> BModeSimulationResult:
         """
         Traces acoustic rays through CT volume, accumulating backscatter,
@@ -97,10 +98,16 @@ class BModeUltrasoundSimulator:
         volume_origin_mm: (oz, oy, ox) in mm.
         probe_pose: UltrasoundProbePose in world LPS coordinates.
         needle_trajectory: Optional tuple (entry_pt, target_pt, insertion_depth_mm).
+        spatial_orientation: Optional SpatialOrientation honoring full 4x4 oblique affine.
         """
         dz, dy, dx = voxel_spacing_mm
         oz, oy, ox = volume_origin_mm
         dim_z, dim_y, dim_x = ct_volume.shape
+        inv_aff = (
+            spatial_orientation.inv_affine_matrix
+            if (spatial_orientation is not None and hasattr(spatial_orientation, "inv_affine_matrix"))
+            else None
+        )
 
         n_lines = self.probe.num_scanlines
         n_depths = self.probe.num_depth_samples
@@ -132,12 +139,35 @@ class BModeUltrasoundSimulator:
 
                 # 3D world position along ray
                 world_pt = ray_orig + depth_mm * ray_dir
-                pz, py, px = world_pt[2], world_pt[1], world_pt[0]
-
-                # Convert to voxel index
-                vz = int(round((pz - oz) / dz))
-                vy = int(round((py - oy) / dy))
-                vx = int(round((px - ox) / dx))
+                if inv_aff is not None:
+                    # physical_to_voxel maps LPS -> [row (Y), col (X), slice (Z)]
+                    r_vox = (
+                        inv_aff[0, 0] * world_pt[0]
+                        + inv_aff[0, 1] * world_pt[1]
+                        + inv_aff[0, 2] * world_pt[2]
+                        + inv_aff[0, 3]
+                    )
+                    c_vox = (
+                        inv_aff[1, 0] * world_pt[0]
+                        + inv_aff[1, 1] * world_pt[1]
+                        + inv_aff[1, 2] * world_pt[2]
+                        + inv_aff[1, 3]
+                    )
+                    s_vox = (
+                        inv_aff[2, 0] * world_pt[0]
+                        + inv_aff[2, 1] * world_pt[1]
+                        + inv_aff[2, 2] * world_pt[2]
+                        + inv_aff[2, 3]
+                    )
+                    vz = int(round(s_vox))
+                    vy = int(round(r_vox))
+                    vx = int(round(c_vox))
+                else:
+                    pz, py, px = world_pt[2], world_pt[1], world_pt[0]
+                    # Convert to voxel index
+                    vz = int(round((pz - oz) / dz))
+                    vy = int(round((py - oy) / dy))
+                    vx = int(round((px - ox) / dx))
 
                 # Check bounds
                 segmented_organ: Optional[str] = None

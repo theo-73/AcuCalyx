@@ -638,7 +638,7 @@ def load_usability_scenario(scenario_id: str):
         vol, spatial, gt = generate_synthetic_pcnl_phantom(
             grid_shape=(128, 128, 96),
             spacing_mm=(1.0, 1.0, 1.0),
-            stone_radius_mm=7.0 if "STAGHORN" in scenario_id else 5.0,
+            stone_radius_mm=4.0 if "STAGHORN" in scenario_id else 2.5,
             noise_sigma_hu=2.0
         )
         nii_path = raw_dir / "phantom.nii.gz"
@@ -650,7 +650,12 @@ def load_usability_scenario(scenario_id: str):
         # 3D meshes
         mesh_dest = artifacts_dir / "meshes"
         mesh_dest.mkdir(parents=True, exist_ok=True)
-        AnatomicalKidneyBuilder().build_complete_anatomical_package(mesh_dest)
+        AnatomicalKidneyBuilder(
+            center=tuple(float(v) for v in gt.kidney_center_mm),
+            radii=tuple(float(v) for v in gt.kidney_radii_mm),
+            stone_center=tuple(float(v) for v in gt.stone_center_mm),
+            stone_radius=float(gt.stone_radius_mm),
+        ).build_complete_anatomical_package(mesh_dest)
 
         now_iso = datetime.now(timezone.utc).isoformat()
         target_side = scenario.target_kidney_side.lower()

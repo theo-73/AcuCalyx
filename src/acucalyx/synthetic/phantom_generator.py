@@ -114,16 +114,16 @@ def generate_synthetic_pcnl_phantom(
     kidney_mask = kidney_dist <= 1.0
     volume[kidney_mask] = 35.0  # Renal parenchyma
     
-    # 3. Calyx / Collecting system cavity (lower pole posterior calyx, fluid = 10 HU)
-    calyx_center = np.array([22.0, 14.0, 38.0])
-    calyx_radius = 4.0
+    # 3. Calyx / Collecting system cavity (posterior lower-pole minor calyx lumen, fluid = 10 HU)
+    calyx_center = np.array([20.6, 12.4, 44.2])
+    calyx_radius = 4.6
     calyx_mask = ((X_phys - calyx_center[0])**2 + \
                   (Y_phys - calyx_center[1])**2 + \
                   (Z_phys - calyx_center[2])**2) <= (calyx_radius**2)
     volume[calyx_mask] = 10.0  # Fluid
     
-    # 4. Stone (placed inside/near the lower pole calyx, 1200 HU)
-    stone_center = np.array([22.0, 14.0, 38.0])
+    # 4. Stone (formed strictly inside the posterior lower-pole minor calyx lumen, 1200 HU)
+    stone_center = np.array([20.6, 12.4, 44.2])
     stone_dist_sq = (X_phys - stone_center[0])**2 + \
                     (Y_phys - stone_center[1])**2 + \
                     (Z_phys - stone_center[2])**2

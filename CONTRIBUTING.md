@@ -29,7 +29,7 @@ Please take a few moments to review these guidelines before submitting code, doc
 
 * **De-Identification Requirement:** All test datasets, fixtures, and clinical examples MUST be generated synthetically (using `tests/phantom/` generators) or processed through `PHIGuard` DICOM PS 3.15 de-identification prior to use.
 * **Local Test Scans:** Local real-world development datasets must be placed in `data/cases/` or paths listed in `.gitignore`. Never use `git add -f` to force-track medical image volumes.
-* **Safety & Hazard Impact:** Any modification to trajectory optimization (`src/acucalyx/planning/`), hazard detection (`src/acucalyx/hazards/`), or DRR metrology (`src/acucalyx/drr/`) must include automated verification tests to ensure patient safety thresholds are preserved.
+* **Safety & Hazard Impact:** Any modification to trajectory optimization (`src/acucalyx/planning/`), hazard distance fields & thoracic access risk (`src/acucalyx/geometry/`, `src/acucalyx/anatomy/`), or DRR fluoroscopy (`src/acucalyx/fluoroscopy/`) must include automated verification tests to ensure patient safety thresholds are preserved.
 
 ---
 
@@ -157,8 +157,8 @@ We adhere to the [Conventional Commits 1.0.0](https://www.conventionalcommits.or
 ### Recommended Scopes
 * `pipeline`: Core planning orchestrator (`src/acucalyx/pipeline.py`)
 * `planning`: Needle trajectory corridors & Pareto optimizer (`src/acucalyx/planning/`)
-* `hazards`: Critical organ collision & hazard engines (`src/acucalyx/hazards/`)
-* `drr`: Virtual fluoroscopy & DRR projection simulation (`src/acucalyx/drr/`)
+* `geometry` / `anatomy`: Distance fields, critical organ hazards, & thoracic risk (`src/acucalyx/geometry/`, `src/acucalyx/anatomy/`)
+* `fluoroscopy`: Virtual fluoroscopy & DRR projection simulation (`src/acucalyx/fluoroscopy/`)
 * `ultrasound`: Multimodal B-mode ultrasound, NAVI & covariance (`src/acucalyx/ultrasound/`)
 * `endoscopy`: Flexible/rigid scope kinematics & reachability (`src/acucalyx/endoscopy/`)
 * `integrations`: TotalSegmentator, nnU-Net, Slicer bridges (`src/acucalyx/integrations/`)

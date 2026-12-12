@@ -156,7 +156,8 @@ class TotalSegmentatorBackend(AnatomyBackend):
     def segment_volume(
         self,
         ct_volume_hu: np.ndarray,
-        spatial_orientation: SpatialOrientation
+        spatial_orientation: SpatialOrientation,
+        target_side: str = "left",
     ) -> AnatomicalCorridorMasks:
         if not self.check_availability():
             raise RuntimeError(
@@ -164,21 +165,21 @@ class TotalSegmentatorBackend(AnatomyBackend):
                 "Install via 'pip install TotalSegmentator' or use 'ManualReferenceMaskBackend'."
             )
 
-        from acucalyx.integrations.totalsegmentator_adapter import (
-            TotalSegmentatorAdapter,
-            totalsegmentator_output_to_corridor_masks,
-        )
+        from acucalyx.integrations.totalsegmentator_adapter import TotalSegmentatorAdapter
+        from acucalyx.pipeline import totalsegmentator_output_to_corridor_masks
 
         adapter = TotalSegmentatorAdapter(task="total", fast=self.fast_mode)
         spacing_tuple = tuple(float(x) for x in spatial_orientation.spacing[:3])
         ts_output = adapter.segment_volume(
             nifti_or_array=ct_volume_hu,
             spacing_mm=(spacing_tuple[0], spacing_tuple[1], spacing_tuple[2]),
+            target_kidney=target_side,
             force_mock=False,
         ).align_to_voxel_order(ct_volume_hu.shape)
         return totalsegmentator_output_to_corridor_masks(
             ts_output=ts_output,
-            spatial=spatial_orientation,
+            spatial_orientation=spatial_orientation,
+            target_side=target_side,
         )
 
 
@@ -204,10 +205,12 @@ class NnUNetBackend(AnatomyBackend):
         ct_volume_hu: np.ndarray,
         spatial_orientation: SpatialOrientation
     ) -> AnatomicalCorridorMasks:
-        corridor = AnatomicalCorridorMasks(spatial_orientation=spatial_orientation)
         if not self.model_folder.exists():
             raise FileNotFoundError(f"nnU-Net model folder not found: {self.model_folder}")
-        return corridor
+        raise RuntimeError(
+            "nnU-Net v2 runtime predictor is not configured in this build. "
+            "Export CT via NnunetPipelineManager for external inference and re-import via ManualReferenceMaskBackend."
+        )
 
 
 class PcnlSpecializedModelBackend(AnatomyBackend):
@@ -238,9 +241,10 @@ class PcnlSpecializedModelBackend(AnatomyBackend):
         ct_volume_hu: np.ndarray,
         spatial_orientation: SpatialOrientation
     ) -> AnatomicalCorridorMasks:
-        corridor = AnatomicalCorridorMasks(spatial_orientation=spatial_orientation)
-        # Production inference will bind to dedicated PCNL model weights
-        return corridor
+        raise RuntimeError(
+            f"{self.backend_name}: pre-trained PCNL weights and inference runtime are not packaged in this release. "
+            "Use TotalSegmentatorBackend with mounted weights or ManualReferenceMaskBackend."
+        )
 
 
 class HeuristicFallbackBackend(AnatomyBackend):

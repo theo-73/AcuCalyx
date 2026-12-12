@@ -48,7 +48,12 @@ if os.environ.get("ACUCALYX_ENV") == "production" and (not _raw_auth_secret or _
         "Production Security Violation (FDA Section 524B / OWASP): "
         "ACUCALYX_AUTH_SECRET environment variable must be set to a secure random secret in production mode."
     )
-AUTH_SECRET_KEY = (_raw_auth_secret or "ACUCALYX_SECURE_SURGICAL_JWT_SECRET_2026_PROD").encode("utf-8")
+if _raw_auth_secret:
+    AUTH_SECRET_KEY = _raw_auth_secret.encode("utf-8")
+else:
+    if os.environ.get("ACUCALYX_REQUIRE_AUTH", "1") == "1" and not os.environ.get("PYTEST_CURRENT_TEST"):
+        logger.warning("ACUCALYX_AUTH_SECRET is unset; using ephemeral cryptographic per-process signing key.")
+    AUTH_SECRET_KEY = secrets.token_bytes(32)
 TOKEN_EXPIRY_HOURS = 24
 
 # Active session revocation list (in-memory & disk-backed with TTL eviction)
@@ -593,7 +598,15 @@ def get_current_doctor(
         token = request.cookies.get("acucalyx_token")
 
     is_prod = os.getenv("ACUCALYX_ENV") == "production"
-    require_auth = os.getenv("ACUCALYX_REQUIRE_AUTH", "1" if is_prod else "0") == "1"
+    raw_require_auth = os.getenv("ACUCALYX_REQUIRE_AUTH")
+    if is_prod:
+        require_auth = True
+    elif raw_require_auth is not None:
+        require_auth = raw_require_auth == "1"
+    else:
+        # Fail closed by default; permit passwordless fallback only under pytest or explicit dev flag.
+        dev_bypass = bool(os.getenv("PYTEST_CURRENT_TEST")) or os.getenv("ACUCALYX_DEV_NO_AUTH") == "1"
+        require_auth = not dev_bypass
 
     if require_auth:
         if not token:
@@ -641,17 +654,29 @@ def _is_demo_auth_enabled() -> bool:
     return os.getenv("ACUCALYX_ENV") != "production" or os.getenv("ACUCALYX_DEMO_MODE") == "1"
 
 
-def _issue_token_response(doc: DoctorInDB, response: Response) -> TokenResponse:
+def _resolve_cookie_flags(request: Optional[Request] = None) -> tuple[bool, str]:
+    """Determines HTTPS-aware Secure and SameSite cookie attributes."""
+    is_prod = os.getenv("ACUCALYX_ENV") == "production"
+    is_https = False
+    if request is not None:
+        fwd_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        is_https = (request.url.scheme == "https") or (fwd_proto == "https")
+    secure = (os.getenv("ACUCALYX_COOKIE_SECURE") == "1") or is_https or is_prod
+    samesite = "strict" if is_prod else "lax"
+    return secure, samesite
+
+
+def _issue_token_response(doc: DoctorInDB, response: Response, request: Optional[Request] = None) -> TokenResponse:
     """Issues a signed session token, sets the HttpOnly auth cookie, and returns TokenResponse."""
     token = create_access_token(doc.doctor_id, doc.username, doc.role)
     doc_profile = Doctor(**doc.model_dump(exclude={"salt_hex", "password_hash_hex"}))
-    is_prod = os.getenv("ACUCALYX_ENV") == "production"
+    cookie_secure, cookie_samesite = _resolve_cookie_flags(request)
     response.set_cookie(
         key="acucalyx_token",
         value=token,
         httponly=True,
-        secure=is_prod,
-        samesite="strict" if is_prod else "lax",
+        secure=cookie_secure,
+        samesite=cookie_samesite,
         max_age=TOKEN_EXPIRY_HOURS * 3600
     )
     return TokenResponse(
@@ -702,7 +727,7 @@ def login_doctor(req: DoctorLoginRequest, response: Response, request: Request):
         except Exception as e:
             logger.warning(f"Legacy password upgrade check failed: {e}")
 
-    return _issue_token_response(matched_doc, response)
+    return _issue_token_response(matched_doc, response, request)
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -776,7 +801,7 @@ def register_doctor(req: DoctorRegisterRequest, response: Response, request: Req
         _save_doctors_db(doctors)
 
     logger.info(f"Registered new physician: {new_doc.full_name} ({doctor_id}) with role {assigned_role}")
-    return _issue_token_response(new_doc, response)
+    return _issue_token_response(new_doc, response, request)
 
 
 @router.get("/demo-profiles", response_model=List[Doctor])
@@ -840,7 +865,7 @@ def demo_login(req: DemoLoginRequest, request: Request, response: Response):
             doctors[matched_doc.doctor_id] = matched_doc
             _save_doctors_db(doctors)
 
-    return _issue_token_response(matched_doc, response)
+    return _issue_token_response(matched_doc, response, request)
 
 
 @router.get("/me", response_model=Doctor)
@@ -866,9 +891,10 @@ def logout_doctor(request: Request, response: Response, authorization: Optional[
     elif "acucalyx_token" in request.cookies:
         token = request.cookies.get("acucalyx_token")
 
+    cookie_secure, cookie_samesite = _resolve_cookie_flags(request)
     if token:
         revoke_token(token)
-        response.delete_cookie(key="acucalyx_token")
+        response.delete_cookie(key="acucalyx_token", httponly=True, secure=cookie_secure, samesite=cookie_samesite)
         return {"status": "success", "message": "Logged out successfully. Session token revoked."}
-    response.delete_cookie(key="acucalyx_token")
+    response.delete_cookie(key="acucalyx_token", httponly=True, secure=cookie_secure, samesite=cookie_samesite)
     return {"status": "success", "message": "Logged out successfully."}

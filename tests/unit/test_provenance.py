@@ -23,4 +23,4 @@ def test_provenance_record_reproducibility():
 
     assert rec1.configuration_sha256 == rec2.configuration_sha256
     assert rec1.case_id == "CASE_001"
-    assert rec1.software_version == "0.2.0"
+    assert rec1.software_version == "2.1.0"

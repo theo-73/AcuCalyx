@@ -137,10 +137,27 @@ def sample_hierarchical_flank_points(
                     rib_class = "SUPRACOSTAL_11"
 
                 dist_midline = float(abs(chosen_pt[0]))
-                
-                # Approximate normal: points posteriorly and laterally
-                normal = np.array([np.sign(chosen_pt[0]) * 0.4, 0.9, 0.1])
-                normal = normal / np.linalg.norm(normal)
+
+                # Estimate true local outward surface normal via neighbor plane PCA on physical skin points
+                nbr_mask = np.sum((flank_points - chosen_pt) ** 2, axis=1) <= 144.0
+                nbr_pts = flank_points[nbr_mask]
+                normal = None
+                if len(nbr_pts) >= 6:
+                    centered = nbr_pts - np.mean(nbr_pts, axis=0)
+                    cov = centered.T @ centered
+                    _, eigvecs = np.linalg.eigh(cov)
+                    cand_norm = eigvecs[:, 0]
+                    norm_len = float(np.linalg.norm(cand_norm))
+                    if norm_len > 1e-6:
+                        cand_norm = cand_norm / norm_len
+                        # Orient outward from body trunk axis (posterior +Y and lateral X)
+                        outward_ref = np.array([chosen_pt[0], max(chosen_pt[1], 1.0), 0.0], dtype=np.float64)
+                        if np.dot(cand_norm, outward_ref) < 0.0:
+                            cand_norm = -cand_norm
+                        normal = cand_norm
+                if normal is None:
+                    normal = np.array([np.sign(chosen_pt[0]) * 0.4, 0.9, 0.1], dtype=np.float64)
+                    normal = normal / np.linalg.norm(normal)
 
                 sampled.append(FlankSkinPoint(
                     point_id=f"SKIN_{point_counter:03d}",

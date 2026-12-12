@@ -98,6 +98,26 @@ class DistanceField:
 
         return distances[0] if is_single else distances
 
+    def _hits_mask_voxel(self, physical_points: np.ndarray) -> Tuple[bool, Optional[np.ndarray]]:
+        """Checks direct voxel occupancy along sampled trajectory coordinates."""
+        pts = np.asarray(physical_points, dtype=np.float64)
+        if pts.ndim == 1:
+            pts = pts.reshape(1, 3)
+        voxel_coords = np.rint(self.spatial.physical_to_voxel(pts)).astype(int)
+        in_bounds = (
+            (voxel_coords[:, 0] >= 0) & (voxel_coords[:, 0] < self.mask.shape[0]) &
+            (voxel_coords[:, 1] >= 0) & (voxel_coords[:, 1] < self.mask.shape[1]) &
+            (voxel_coords[:, 2] >= 0) & (voxel_coords[:, 2] < self.mask.shape[2])
+        )
+        if not np.any(in_bounds):
+            return False, None
+        valid_vox = voxel_coords[in_bounds]
+        hits = self.mask[valid_vox[:, 0], valid_vox[:, 1], valid_vox[:, 2]]
+        if not np.any(hits):
+            return False, None
+        first_hit_idx = int(np.flatnonzero(in_bounds)[int(np.flatnonzero(hits)[0])])
+        return True, pts[first_hit_idx]
+
     def evaluate_trajectory_clearance(
         self,
         trajectory: LineSegment3D,
@@ -132,8 +152,12 @@ class DistanceField:
         min_dist = float(distances[min_idx])
         closest_point = sampled_points[min_idx]
 
-        is_intersecting = min_dist <= 0.0
-        observed_clearance = max(0.0, min_dist)
+        hits_voxel, hit_point = self._hits_mask_voxel(sampled_points)
+        if hits_voxel and min_dist > 0.0 and hit_point is not None:
+            closest_point = hit_point
+
+        is_intersecting = (min_dist <= 0.0) or hits_voxel
+        observed_clearance = 0.0 if is_intersecting else max(0.0, min_dist)
 
         total_uncertainty = float(
             uncertainty_geometry + uncertainty_segmentation + uncertainty_position
@@ -193,8 +217,12 @@ class DistanceField:
         min_dist = float(distances[min_idx])
         closest_point = sampled_points[min_idx]
 
-        is_physical_intersecting = min_dist <= 0.0
-        observed_clearance = max(0.0, min_dist)
+        hits_voxel, hit_point = self._hits_mask_voxel(sampled_points)
+        if hits_voxel and min_dist > 0.0 and hit_point is not None:
+            closest_point = hit_point
+
+        is_physical_intersecting = (min_dist <= 0.0) or hits_voxel
+        observed_clearance = 0.0 if is_physical_intersecting else max(0.0, min_dist)
 
         # Minkowski geometric dilation envelope combining uncertainties in quadrature
         minkowski_uncertainty = float(np.sqrt(

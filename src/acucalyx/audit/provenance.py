@@ -52,7 +52,7 @@ def create_provenance_record(
     patient_position: Optional[str] = "HFS",
     input_data_hash: str = "synthetic",
     config_dict: Optional[Dict[str, Any]] = None,
-    software_version: str = "0.2.0"
+    software_version: str = "2.1.0"
 ) -> CaseProvenanceRecord:
     """
     Creates a cryptographically verifiable case provenance record.

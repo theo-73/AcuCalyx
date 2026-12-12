@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   acucalyx:
     build:
@@ -14,6 +12,8 @@ services:
       - ACUCALYX_REQUIRE_AUTH=1
       - ACUCALYX_AUTH_SECRET=${ACUCALYX_AUTH_SECRET:?Production Error: ACUCALYX_AUTH_SECRET must be set with openssl rand -hex 32}
       - ACUCALYX_DEID_SECRET=${ACUCALYX_DEID_SECRET:?Production Error: ACUCALYX_DEID_SECRET must be set with openssl rand -hex 32}
+      - ACUCALYX_PROVENANCE_SECRET=${ACUCALYX_PROVENANCE_SECRET:-${ACUCALYX_AUTH_SECRET}}
+      - ACUCALYX_CORS_ORIGINS=${ACUCALYX_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
       - ACUCALYX_LOG_LEVEL=INFO
     volumes:
       - ./data:/app/data

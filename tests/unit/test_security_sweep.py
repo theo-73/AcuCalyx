@@ -479,8 +479,6 @@ def test_upload_extension_whitelist_and_zip_dicom_phi_scrubbing():
     file_meta.TransferSyntaxUID = ExplicitVRLittleEndian
 
     ds = FileDataset("slice1.dcm", {}, file_meta=file_meta, preamble=b"\x00" * 128)
-    ds.is_little_endian = True
-    ds.is_implicit_VR = False
     ds.PatientBirthDate = "19750412"
     ds.AccessionNumber = "ACC-999123"
     ds.ReferringPhysicianName = "Dr. Outside Referrer"
@@ -498,7 +496,7 @@ def test_upload_extension_whitelist_and_zip_dicom_phi_scrubbing():
     ds.PixelData = b"\x00\x00" * 4
 
     dcm_buf = io.BytesIO()
-    ds.save_as(dcm_buf, write_like_original=False)
+    ds.save_as(dcm_buf, enforce_file_format=True)
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w") as zf:

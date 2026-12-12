@@ -117,8 +117,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Requested-With"],
+    expose_headers=["X-NAVI-Score", "X-Anatomy-Source", "Content-Disposition"],
 )
 
 
@@ -132,6 +133,18 @@ async def security_and_cache_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        "font-src 'self' data:; "
+        "connect-src 'self' blob:; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "frame-ancestors 'self';",
+    )
     if os.getenv("ACUCALYX_ENV") == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
@@ -299,11 +312,11 @@ def create_demo_case(
     raw_dir.mkdir(parents=True, exist_ok=True)
     artifacts_dir.mkdir(parents=True, exist_ok=True)
 
-    # Generate synthetic phantom
+    # Generate synthetic phantom with clinically proportional calyceal stone inside posterior lower calyx
     vol, spatial, gt = generate_synthetic_pcnl_phantom(
         grid_shape=(96, 96, 80),
         spacing_mm=(1.0, 1.0, 1.0),
-        stone_radius_mm=5.0,
+        stone_radius_mm=2.5,
         noise_sigma_hu=2.0
     )
     nii_path = raw_dir / "phantom.nii.gz"
@@ -313,7 +326,12 @@ def create_demo_case(
     mesh_dest = artifacts_dir / "meshes"
     mesh_dest.mkdir(parents=True, exist_ok=True)
     from acucalyx.geometry.anatomical_kidney_builder import AnatomicalKidneyBuilder
-    AnatomicalKidneyBuilder().build_complete_anatomical_package(mesh_dest)
+    AnatomicalKidneyBuilder(
+        center=tuple(float(v) for v in gt.kidney_center_mm),
+        radii=tuple(float(v) for v in gt.kidney_radii_mm),
+        stone_center=tuple(float(v) for v in gt.stone_center_mm),
+        stone_radius=float(gt.stone_radius_mm),
+    ).build_complete_anatomical_package(mesh_dest)
 
     # Initial metadata with privacy ownership
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -1518,13 +1536,13 @@ def convert_lps_to_mpr_slice(
             "slice_index": row_i,
             "max_slice": rows - 1,
             "pixel_x": col_j,
-            "pixel_y": slice_k
+            "pixel_y": (slices - 1) - slice_k
         },
         "sagittal": {
             "slice_index": col_j,
             "max_slice": cols - 1,
             "pixel_x": row_i,
-            "pixel_y": slice_k
+            "pixel_y": (slices - 1) - slice_k
         }
     }
 
@@ -1730,7 +1748,8 @@ def _ensure_planning_report(case_id: str) -> Path:
     with open(c_file, "r") as f:
         c_data = json.load(f)
 
-    from acucalyx.audit.provenance import create_provenance_record
+    from acucalyx.audit.provenance import CaseProvenanceRecord, create_provenance_record
+    from acucalyx.geometry.distance_fields import HazardClearanceResult
     from acucalyx.ingestion.quality_gate import QualityGateResult
     from acucalyx.collecting_system.visibility_gate import PCSVisibilityResult, PCSVisibilityState
     from acucalyx.stones.volumetry import StoneMorphometry
@@ -1763,20 +1782,27 @@ def _ensure_planning_report(case_id: str) -> Path:
         reconstruction_kernel=q_data.get("reconstruction_kernel", "Standard")
     )
 
-    pcs_str = meta.get("pcs_visibility_state", PCSVisibilityState.ANATOMICALLY_ESTIMATED.value)
+    pcs_file = artifacts_dir / "pcs_visibility.json"
+    pcs_data: Dict[str, Any] = {}
+    if pcs_file.is_file():
+        with open(pcs_file, "r") as f:
+            pcs_data = json.load(f)
+    pcs_str = pcs_data.get("state") or meta.get("pcs_visibility_state") or PCSVisibilityState.ANATOMICALLY_ESTIMATED.value
     pcs_state = PCSVisibilityState(pcs_str) if pcs_str in [s.value for s in PCSVisibilityState] else PCSVisibilityState.ANATOMICALLY_ESTIMATED
+    pcs_reasons = pcs_data.get("reasons") or []
     pcs_res = PCSVisibilityResult(
         state=pcs_state,
-        confidence_score=0.85,
-        fluid_cavity_volume_mm3=1200.0,
-        mean_internal_hu=15.0,
-        allows_direct_puncture_lock=(pcs_state != PCSVisibilityState.ANATOMICALLY_ESTIMATED),
-        clinical_notice="Preoperative planning based on patient imaging series."
+        confidence_score=float(pcs_data.get("confidence_score", 0.0)),
+        fluid_cavity_volume_mm3=float(pcs_data.get("fluid_cavity_volume_mm3", 0.0)),
+        mean_internal_hu=float(pcs_data.get("mean_internal_hu", 0.0)),
+        allows_direct_puncture_lock=bool(pcs_data.get("allows_direct_puncture_lock", pcs_state != PCSVisibilityState.ANATOMICALLY_ESTIMATED)),
+        clinical_notice=str(pcs_reasons[0]) if pcs_reasons else "Preoperative planning based on patient imaging series."
     )
 
     stones = []
     attens = []
     for s in s_data:
+        mean_hu_val = float(s.get("mean_hu", 0.0))
         stones.append(StoneMorphometry(
             stone_id=s["stone_id"],
             volume_mm3=s["volume_mm3"],
@@ -1788,31 +1814,48 @@ def _ensure_planning_report(case_id: str) -> Path:
         ))
         attens.append(StoneAttenuationProfile(
             stone_id=s["stone_id"],
-            mean_hu=s.get("mean_hu", 850.0),
-            median_hu=s.get("mean_hu", 850.0),
-            peak_hu=s.get("peak_hu", 1100.0),
-            std_hu=100.0,
-            min_hu=s.get("mean_hu", 850.0) - 200.0,
-            fraction_low_under_500hu=0.1,
-            fraction_intermediate_500_1000hu=0.3,
-            fraction_high_over_1000hu=s.get("fraction_high_over_1000hu", 0.6),
-            composition_inference=s.get("composition_inference", "CALCIUM_OXALATE_SUSPECTED")
+            mean_hu=mean_hu_val,
+            median_hu=float(s.get("median_hu", mean_hu_val)),
+            peak_hu=float(s.get("peak_hu", mean_hu_val)),
+            std_hu=float(s.get("std_hu", 0.0)),
+            min_hu=float(s.get("min_hu", mean_hu_val)),
+            fraction_low_under_500hu=float(s.get("fraction_low_under_500hu", 0.0)),
+            fraction_intermediate_500_1000hu=float(s.get("fraction_intermediate_500_1000hu", 0.0)),
+            fraction_high_over_1000hu=float(s.get("fraction_high_over_1000hu", 0.0)),
+            composition_inference=s.get("composition_inference", "Not validated / unavailable")
         ))
 
     candidates = []
     for c in c_data:
+        hazard_objs = []
+        for h in (c.get("hazards") or []):
+            if isinstance(h, dict) and "hazard_name" in h:
+                obs_mm = float(h.get("observed_clearance_mm", 0.0))
+                eff_mm = float(h.get("effective_clearance_mm", obs_mm))
+                hazard_objs.append(HazardClearanceResult(
+                    hazard_name=str(h["hazard_name"]),
+                    observed_clearance_mm=obs_mm,
+                    effective_clearance_mm=eff_mm,
+                    is_intersecting=bool(h.get("is_intersecting", False)),
+                    closest_path_point=np.zeros(3, dtype=np.float64),
+                    closest_hazard_point=np.zeros(3, dtype=np.float64),
+                    total_uncertainty_mm=max(0.0, obs_mm - eff_mm),
+                    confidence_level=str(h.get("confidence_level", "MODERATE")),
+                ))
         candidates.append(CandidateTrajectory(
             candidate_id=c["candidate_id"],
             entry_point_lps=np.array(c["entry_point_lps"]),
             target_point_lps=np.array(c["target_point_lps"]),
             target_calyx_name=c.get("target_calyx", "Calyx Target"),
             tract_length_mm=c.get("tract_length_mm", 70.0),
-            min_effective_clearance_mm=c.get("min_effective_clearance_mm", 15.0),
-            hazard_evaluations=[],
-            reachable_stone_fraction=c.get("reachable_stone_fraction", 0.8),
+            min_effective_clearance_mm=c.get("min_effective_clearance_mm", 0.0),
+            hazard_evaluations=hazard_objs,
+            reachable_stone_fraction=c.get("reachable_stone_fraction", 0.0),
             access_rib_classification=c.get("access_rib_classification", "SUBCOSTAL_12"),
-            required_scope_deflection_deg=c.get("required_scope_deflection_deg", 15.0),
-            is_pareto_optimal=c.get("is_pareto_optimal", True)
+            required_scope_deflection_deg=c.get("required_scope_deflection_deg", 0.0),
+            is_pareto_optimal=c.get("is_pareto_optimal", True),
+            pleural_relation=c.get("pleural_relation", "NO_INTERSECTION"),
+            diaphragm_relation=c.get("diaphragm_relation", "SUBDIAPHRAGMATIC"),
         ))
 
     cached = get_cached_volume(case_id)
@@ -1821,12 +1864,15 @@ def _ensure_planning_report(case_id: str) -> Path:
 
     lat_conf = meta.get("laterality_confirmation")
     pos_conf = meta.get("surgical_position_confirmation")
-    if lat_conf:
-        raw_side = lat_conf.get("confirmed_side") or lat_conf.get("verified_laterality") or meta.get("target_side", "LEFT")
-        verified_lat = str(raw_side).upper()
+    if lat_conf and lat_conf.get("is_verified"):
+        raw_side = lat_conf.get("confirmed_side") or lat_conf.get("verified_laterality") or meta.get("target_side")
+        verified_lat = str(raw_side).upper() if raw_side else None
     else:
-        verified_lat = meta.get("target_side", "LEFT").upper()
-    confirmed_pos = pos_conf.get("operative_position") if pos_conf else "PRONE_STANDARD"
+        verified_lat = None
+    if pos_conf and pos_conf.get("is_confirmed"):
+        confirmed_pos = pos_conf.get("operative_position")
+    else:
+        confirmed_pos = None
 
     generate_preoperative_planning_pdf(
         output_path=pdf_path,
@@ -1967,9 +2013,17 @@ app.include_router(endoscopy_router, dependencies=[Depends(verify_case_access)])
 from app.api.routes_validation import router as validation_router
 app.include_router(validation_router, dependencies=[Depends(get_current_doctor)])
 
-# Mount Frontend UI Static Files (use Vite dist/ bundle when ACUCALYX_SERVE_DIST=1)
-_serve_dist = os.getenv("ACUCALYX_SERVE_DIST", "").strip() == "1"
-STATIC_FRONTEND_DIR = (FRONTEND_DIR / "dist") if (_serve_dist and (FRONTEND_DIR / "dist" / "index.html").is_file()) else FRONTEND_DIR
+# Mount Frontend UI Static Files (use Vite dist/ bundle when present unless ACUCALYX_SERVE_DIST=0)
+_dist_frontend_dir = FRONTEND_DIR / "dist"
+_serve_dist_env = os.getenv("ACUCALYX_SERVE_DIST")
+_serve_dist = (
+    (_dist_frontend_dir / "index.html").is_file()
+    if _serve_dist_env is None
+    else (_serve_dist_env.strip() == "1" and (_dist_frontend_dir / "index.html").is_file())
+)
+if not _IS_PRODUCTION and (FRONTEND_DIR / "src").is_dir():
+    app.mount("/src", StaticFiles(directory=str(FRONTEND_DIR / "src")), name="frontend-src")
+STATIC_FRONTEND_DIR = _dist_frontend_dir if _serve_dist else FRONTEND_DIR
 if STATIC_FRONTEND_DIR.exists():
     app.mount("/", StaticFiles(directory=str(STATIC_FRONTEND_DIR), html=True), name="frontend")
 

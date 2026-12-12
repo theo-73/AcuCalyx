@@ -322,9 +322,11 @@ def test_cisa_kev_vulnerability_auditor() -> None:
     assert clean_audit["compliant"] is True
     assert clean_audit["vulnerabilities_found"] == 0
 
-    # Simulated component with CISA KEV listing
+    # Component with CISA KEV listing matching active runtime version
+    import importlib.metadata as importlib_metadata
+    torch_ver = importlib_metadata.version("torch")
     custom_cve_db = {
-        "torch@2.2.2": {
+        f"torch@{torch_ver}": {
             "cve_id": "CVE-2026-SIMULATED",
             "cvss_score": 9.1,
             "is_kev": True,

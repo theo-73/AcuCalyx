@@ -100,3 +100,101 @@ def test_server_mesh_gating_strictly_fails_closed_for_patient_cases(api_client):
         assert "Patient-specific 3D mesh" in detail or "Planning pipeline must be run" in detail
     finally:
         shutil.rmtree(case_dir, ignore_errors=True)
+
+
+@pytest.mark.parametrize(
+    "radii",
+    [
+        (19.0, 14.0, 44.0),  # Adult atlas reference proportions
+        (14.0, 10.0, 22.0),  # Synthetic PCNL CT phantom proportions
+    ],
+)
+def test_anatomical_substructures_strictly_contained_inside_cortex(radii):
+    """
+    Medullary pyramids, sinus fat, nephron unit, and all intrarenal collecting/vascular/nerve
+    structures must remain strictly inside the renal cortex envelope with zero pole/lateral protrusion.
+    """
+    builder = AnatomicalKidneyBuilder(center=(20.0, 10.0, 50.0), radii=radii, stone_radius=5.0)
+    capsule = builder.build_renal_capsule()
+    cortex = builder.build_kidney_cortex()
+    pyramids = builder.build_medullary_pyramids()
+    sinus_fat = builder.build_sinus_adipose_tissue()
+    collecting = builder.build_collecting_system()
+    arteries = builder.build_arterial_tree()
+    veins = builder.build_venous_tree()
+    nerves = builder.build_nerve_plexus()
+    nephron = builder.build_nephron_functional_unit()
+
+    assert len(capsule.faces) > 5000
+    assert cortex.volume > 0
+
+    for m in (pyramids, sinus_fat, nephron):
+        r_norm = builder._normalized_kidney_radius(m.vertices)
+        assert float(r_norm.max()) <= 0.86, f"Intrarenal mesh exceeded cortex bound: {float(r_norm.max())}"
+
+    # Extrarenal renal pelvis/ureter exits through the concave hilum (dx < -0.46 * rx) toward bladder; calyces remain internal
+    c_verts = collecting.vertices
+    c_dx = c_verts[:, 0] - builder.center[0]
+    c_dz = c_verts[:, 2] - builder.center[2]
+    is_ureter_extrarenal = (c_dx < -0.46 * builder.rx) & (c_dz < 0.06 * builder.rz)
+    intrarenal_calyces = c_verts[~is_ureter_extrarenal]
+    assert len(intrarenal_calyces) > 0
+    assert float(builder._normalized_kidney_radius(intrarenal_calyces).max()) <= 0.72
+
+    # Extrarenal vascular/nerve pedicles enter medially near hilum (dx < -0.35 * rx, |dz| <= 0.35 * rz)
+    for m in (arteries, veins, nerves):
+        verts = m.vertices
+        dx = verts[:, 0] - builder.center[0]
+        dz = verts[:, 2] - builder.center[2]
+        is_pedicle = (dx < -0.35 * builder.rx) & (abs(dz) <= 0.35 * builder.rz)
+        intrarenal = verts[~is_pedicle]
+        assert len(intrarenal) > 0
+        assert float(builder._normalized_kidney_radius(intrarenal).max()) <= 0.88
+        # Never protrude above or below cortex poles
+        assert float(verts[:, 2].max()) < float(cortex.bounds[1, 2])
+        assert float(verts[:, 2].min()) > float(cortex.bounds[0, 2])
+        assert float(verts[:, 0].max()) < float(cortex.bounds[1, 0])
+
+
+def test_planning_pipeline_resynchronizes_demo_substructures_to_segmented_kidney(tmp_path):
+    """
+    When run_planning_pipeline exports a compact phantom kidney.glb, any pre-seeded
+    88 mm atlas substructure meshes must be resynchronized so pyramids/vessels never protrude.
+    """
+    import trimesh
+    from acucalyx.pipeline import run_planning_pipeline
+    from acucalyx.synthetic.phantom_generator import generate_synthetic_pcnl_phantom, save_phantom_to_nifti
+
+    vol, spatial, gt = generate_synthetic_pcnl_phantom(
+        grid_shape=(96, 96, 80),
+        spacing_mm=(1.0, 1.0, 1.0),
+        stone_radius_mm=5.0,
+        noise_sigma_hu=2.0,
+    )
+    nii_path = tmp_path / "raw" / "phantom.nii.gz"
+    out_dir = tmp_path / "artifacts"
+    meshes_dir = out_dir / "meshes"
+    nii_path.parent.mkdir(parents=True, exist_ok=True)
+    save_phantom_to_nifti(vol, spatial, nii_path)
+
+    # Deliberately pre-seed mismatched oversized (19, 14, 44) atlas package first
+    AnatomicalKidneyBuilder(radii=(19.0, 14.0, 44.0)).build_complete_anatomical_package(meshes_dir)
+
+    res = run_planning_pipeline(
+        input_path=nii_path,
+        output_dir=out_dir,
+        side="left",
+        case_id="MESH_SYNC_TEST",
+        config={"demo_mode": True, "coarse_step_mm": 20.0, "monte_carlo_samples": 15},
+    )
+    assert res.mesh_exports["kidney"].file_path.is_file()
+
+    kidney_m = trimesh.load(str(meshes_dir / "kidney.glb"), force="mesh")
+    pyramids_m = trimesh.load(str(meshes_dir / "medulla_pyramids.glb"), force="mesh")
+    arteries_m = trimesh.load(str(meshes_dir / "renal_arteries.glb"), force="mesh")
+    # Segmented phantom kidney bounds must strictly enclose the resynchronized pyramids
+    assert float(pyramids_m.bounds[0, 2]) > float(kidney_m.bounds[0, 2])
+    assert float(pyramids_m.bounds[1, 2]) < float(kidney_m.bounds[1, 2])
+    assert float(pyramids_m.bounds[1, 0]) < float(kidney_m.bounds[1, 0])
+    assert float(arteries_m.bounds[1, 0]) < float(kidney_m.bounds[1, 0])
+    assert float(arteries_m.bounds[1, 2]) < float(kidney_m.bounds[1, 2])
